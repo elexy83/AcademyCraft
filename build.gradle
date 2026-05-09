@@ -177,7 +177,7 @@ task deobfJar(type: Jar, dependsOn: 'jar') {
 }
 
 jar {
-    configurations.shade.each { dep ->
+e     confiurations.shade.each { dep ->
         from(project.zipTree(dep)){
             exclude 'META-INF', 'META-INF/**'
             exclude 'mcmod.info'

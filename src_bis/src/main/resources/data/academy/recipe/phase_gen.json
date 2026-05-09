@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["FRF", "RER", "FRF"],
+  "key": {
+    "F": {"item": "academy:machine_frame"},
+    "R": {"item": "academy:reso_crystal"},
+    "E": {"item": "academy:energy_convert_component"}
+  },
+  "result": {"id": "academy:phase_gen", "count": 1}
+}

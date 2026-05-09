@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["CRC", "RBR", "CRC"],
+  "key": {
+    "C": {"item": "academy:constraint_ingot"},
+    "R": {"item": "minecraft:redstone"},
+    "B": {"item": "minecraft:iron_block"}
+  },
+  "result": {"id": "academy:energy_unit", "count": 1}
+}

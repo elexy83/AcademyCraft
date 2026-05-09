@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["FNF", "NCN", "FNF"],
+  "key": {
+    "F": {"item": "academy:machine_frame"},
+    "N": {"item": "academy:node_basic"},
+    "C": {"item": "academy:crystal_normal"}
+  },
+  "result": {"id": "academy:node_standard", "count": 1}
+}

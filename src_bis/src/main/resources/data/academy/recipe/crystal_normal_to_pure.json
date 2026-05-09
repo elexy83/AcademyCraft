@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"item": "academy:crystal_normal"},
+    {"item": "academy:crystal_normal"},
+    {"item": "academy:crystal_normal"}
+  ],
+  "result": {"id": "academy:crystal_pure", "count": 1}
+}

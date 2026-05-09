@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "academy",
+  "version": "${version}",
+  "name": "AcademyCraft",
+  "description": "A Minecraft mod featuring a unique ability system inspired by A Certain Magical Index. Fabric 1.21.1 port.",
+  "authors": [
+    "acaly",
+    "WeathFolD",
+    "KS",
+    "Lambda Innovation Team"
+  ],
+  "contact": {
+    "homepage": "https://ac.li-dev.cn/",
+    "sources": "https://github.com/LovelyCatHyt/AcademyCraft"
+  },
+  "license": "LGPL-2.1",
+  "icon": "assets/academy/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "cn.academy.AcademyCraft"
+    ],
+    "client": [
+      "cn.academy.AcademyCraftClient"
+    ]
+  },
+  "mixins": [
+    "academy.mixins.json",
+    {
+      "config": "academy.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "~1.21.1",
+    "java": ">=21"
+  }
+}

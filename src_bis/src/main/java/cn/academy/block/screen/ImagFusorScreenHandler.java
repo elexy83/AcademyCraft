@@ -29,6 +29,11 @@ public class ImagFusorScreenHandler extends ScreenHandler {
     private final Inventory machineInv;
     private final PropertyDelegate delegate;
 
+    // Client-side constructor
+    public ImagFusorScreenHandler(int syncId, PlayerInventory playerInv, net.minecraft.util.math.BlockPos pos) {
+        this(syncId, playerInv, (TileImagFusor) playerInv.player.getWorld().getBlockEntity(pos));
+    }
+
     // Server-side constructor (called from TileImagFusor.createMenu)
     public ImagFusorScreenHandler(int syncId, PlayerInventory playerInv, @Nullable TileImagFusor tile) {
         this(syncId, playerInv,

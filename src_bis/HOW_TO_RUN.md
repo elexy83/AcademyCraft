@@ -4,102 +4,78 @@
 
 | Outil | Version requise |
 |-------|----------------|
-| Java | 21 (JBR d'IntelliJ — **pas** le JDK système) |
+| Java | 21 (JBR d'IntelliJ — **obligatoire**) |
 | Minecraft | 1.21.1 |
 | Fabric Loader | 0.16.9+ |
 | Fabric API | 0.106.0+1.21.1 |
 
 ---
 
-## 1. Configurer JAVA_HOME (obligatoire)
+## 1. Configurer JAVA_HOME (Indispensable)
 
-Le JDK système (`C:\Program Files\Java\jdk1.8.0_131`) est trop vieux pour Gradle 8.8.
-Il faut utiliser le JBR bundlé avec IntelliJ IDEA :
+Gradle et Fabric 1.21.1 nécessitent **Java 21**. Le JDK système par défaut est souvent trop ancien.
+Utilise le chemin vers le JBR (JetBrains Runtime) inclus avec IntelliJ IDEA.
 
-**PowerShell (à faire avant chaque commande gradle) :**
+**PowerShell (à exécuter au début de chaque session) :**
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\JetBrains\IntelliJ IDEA 2025.2.5\jbr"
 ```
 
-Pour rendre ça permanent dans la session, ajoute cette ligne à ton profil PowerShell
-(`$PROFILE`) ou configure JAVA_HOME dans les variables d'environnement Windows.
+---
+
+## 2. Générer les ressources (DataGen)
+
+**Cette étape est cruciale** pour générer les fichiers JSON (modèles 3D, textures, recettes, langues) à partir du code Java. Si vous ne le faites pas, les blocs/items seront invisibles ou en "damier rose/noir".
+
+```powershell
+Set-Location "C:\Users\willi\IdeaProjects\AcademyCraft\src_bis"
+.\gradlew.bat runDatagen
+```
+
+Les fichiers générés apparaîtront dans `src_bis/src/main/generated`.
 
 ---
 
-## 2. Compiler le mod
+## 3. Compiler le mod
+
+Pour vérifier que tout le code est correct sans lancer le jeu :
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\JetBrains\IntelliJ IDEA 2025.2.5\jbr"
-Set-Location "C:\Users\willi\IdeaProjects\AcademyCraft\src_bis"
 .\gradlew.bat classes
 ```
 
-Résultat attendu : `BUILD SUCCESSFUL`
-
 ---
 
-## 3. Lancer Minecraft avec le mod (client)
+## 4. Lancer Minecraft avec le mod (Client)
+
+C'est la commande principale pour tester le portage en direct :
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\JetBrains\IntelliJ IDEA 2025.2.5\jbr"
-Set-Location "C:\Users\willi\IdeaProjects\AcademyCraft\src_bis"
 .\gradlew.bat runClient
 ```
 
-Lance une instance Minecraft 1.21.1 + Fabric avec le mod chargé automatiquement.
-Le jeu s'ouvre dans une fenêtre normale.
+---
+
+## 5. Guide de démarrage rapide en jeu (Progression)
+
+Pour tester la boucle de gameplay **Electromaster** implémentée :
+
+1.  **Craft** : Fabrique un `Machine Frame` puis un `Solar Generator` et un `Ability Developer`.
+2.  **Énergie** : Place le `Solar Generator` sous le soleil. Mets une batterie (`Energy Unit`) dedans pour la charger.
+3.  **Éveil (Awaken)** : Place l' `Ability Developer`. Mets la batterie chargée dedans. Clique sur le bouton **"AWAKEN"** dans l'interface.
+4.  **Esper** : Tu es maintenant un **Electromaster** de Niveau 1 !
+5.  **Terminal** : Appuie sur **ALT GAUCHE** pour ouvrir ton Terminal (Smartphone). 
+    *   *Note* : Si tu ne l'as pas, donne-toi l'item `Terminal Installer` et fais un clic droit.
+6.  **Capacités** : Utilise les touches **1, 2, 3, 4, 5** (au dessus d'AZERTY) pour activer tes pouvoirs d'éclair.
 
 ---
 
-## 4. Lancer un serveur dédié (serveur de test)
+## 6. Depuis IntelliJ IDEA
 
-```powershell
-$env:JAVA_HOME = "C:\Program Files\JetBrains\IntelliJ IDEA 2025.2.5\jbr"
-Set-Location "C:\Users\willi\IdeaProjects\AcademyCraft\src_bis"
-.\gradlew.bat runServer
-```
-
-Accepte l'EULA automatiquement la première fois en créant
-`run/eula.txt` avec le contenu `eula=true` avant de relancer.
-
----
-
-## 5. Depuis IntelliJ IDEA
-
-1. Ouvre le projet `src_bis/` comme projet Gradle séparé
-   (File → Open → sélectionne `src_bis/build.gradle`)
-2. Laisse Gradle synchroniser (peut prendre quelques minutes la première fois)
-3. Dans le panneau Gradle (à droite) :
-   - `Tasks → fabric → runClient` pour lancer le client
-   - `Tasks → fabric → runServer` pour le serveur
-   - `Tasks → build → classes` pour compiler seulement
-
-> **Note :** Si IntelliJ affiche des erreurs rouges mais que `gradlew classes`
-> réussit, fais File → Invalidate Caches → Invalidate and Restart.
-
----
-
-## 6. Construire le fichier JAR final
-
-```powershell
-$env:JAVA_HOME = "C:\Program Files\JetBrains\IntelliJ IDEA 2025.2.5\jbr"
-Set-Location "C:\Users\willi\IdeaProjects\AcademyCraft\src_bis"
-.\gradlew.bat build
-```
-
-Le JAR remappé se trouve dans :
-`src_bis/build/libs/AcademyCraft-Fabric-1.1.3-fabric.jar`
-
-Copie ce JAR dans le dossier `mods/` de ton profil Fabric 1.21.1.
-
----
-
-## 7. Installer manuellement dans un profil Fabric existant
-
-1. Installe [Fabric Loader 0.16.9+](https://fabricmc.net/use/) pour Minecraft 1.21.1
-2. Télécharge [Fabric API 0.106.0+1.21.1](https://modrinth.com/mod/fabric-api)
-3. Place les deux JARs dans `.minecraft/mods/`
-4. Lance via le launcher Minecraft avec le profil Fabric 1.21.1
+1.  Ouvre le dossier `src_bis/` comme un projet Gradle.
+2.  Dans l'onglet **Gradle** (à droite), sous `academy > fabric` :
+    *   Double-clique sur `runClient` pour lancer le jeu.
+    *   Double-clique sur `runDatagen` si tu as modifié des recettes ou des blocs.
 
 ---
 
@@ -107,8 +83,6 @@ Copie ce JAR dans le dossier `mods/` de ton profil Fabric 1.21.1.
 
 | Problème | Solution |
 |----------|----------|
-| `Could not find tools.jar` | JAVA_HOME pointe vers un JRE, pas un JDK — utilise le JBR d'IntelliJ |
-| `SSL peer shut down incorrectly` | Même cause : JDK 8 avec vieux certificats SSL — utilise le JBR |
-| `BUILD FAILED: Compilation failed` | Lance `.\gradlew.bat classes` pour voir les erreurs Java |
-| `eula.txt` manquant | Crée `src_bis/run/eula.txt` avec `eula=true` |
-| Crash au démarrage `ClassNotFoundException` | Le JAR est peut-être l'intermédiaire non-remappé — utilise `build` pas `jar` |
+| Blocs/Items invisibles | Relance `.\gradlew.bat runDatagen` |
+| `JAVA_HOME` error | Vérifie que le chemin vers le JBR d'IntelliJ est correct dans ton PowerShell. |
+| Touche Alt ne marche pas | Vérifie tes contrôles dans Options > Controls > Keybinds (Catégorie AcademyCraft). |

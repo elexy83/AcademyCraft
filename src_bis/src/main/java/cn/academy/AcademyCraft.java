@@ -78,6 +78,11 @@ public class AcademyCraft implements ModInitializer {
         // 4. Network packets
         NetworkManager.registerServerReceivers();
 
+        // 4.5. Terminal Apps
+        cn.academy.terminal.AppRegistry.register(cn.academy.terminal.app.SkillTreeApp.INSTANCE);
+        cn.academy.terminal.AppRegistry.register(cn.academy.terminal.app.FreqTransmitterApp.INSTANCE);
+        cn.academy.terminal.AppRegistry.register(cn.academy.terminal.app.MediaPlayerApp.INSTANCE);
+
         // 5. Ability categories
         VanillaCategories.register();
         CategoryManager.INSTANCE.finalizeRegistration();
@@ -95,6 +100,9 @@ public class AcademyCraft implements ModInitializer {
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register(
             (handler, sender, server) ->
                 NetworkManager.sendAbilityDataSync(handler.player, AbilityData.get(handler.player)));
+
+        // Register Commands
+        cn.academy.command.ACCommand.register();
 
         LOGGER.info("AcademyCraft initialization complete.");
     }

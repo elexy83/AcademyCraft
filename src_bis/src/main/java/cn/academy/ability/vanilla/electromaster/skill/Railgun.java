@@ -47,12 +47,20 @@ public class Railgun extends Skill {
     public static class RailgunContext extends Context<Railgun> {
 
         static final String MSG_ITEM_PERFORM = "item_perform";
+        static final String MSG_EFFECT       = "effect";
 
         public RailgunContext(PlayerEntity player, Railgun skill) { super(player, skill); }
 
         @Override
         protected void initListeners() {
             listen(MSG_ITEM_PERFORM, args -> { if (!isRemote()) performServer(); });
+            listen(MSG_EFFECT, args -> {
+                if (isRemote()) {
+                    cn.academy.entity.EntityRailgunFX fx = new cn.academy.entity.EntityRailgunFX(
+                            cn.academy.entity.ACEntities.RAILGUN_FX, player, 50);
+                    player.getWorld().spawnEntity(fx);
+                }
+            });
         }
 
         private void performServer() {
@@ -76,6 +84,7 @@ public class Railgun extends Skill {
                 ray.maxIncrement = 50; // ~45-block reach
                 ray.perform();
 
+                sendToClient(MSG_EFFECT);
                 AbilityData.get(player).addSkillExp(player, skill, hitEntity[0] ? 0.01f : 0.005f);
                 CooldownData.of(player).set(skill, (int) lerp(300, 160, exp));
             }

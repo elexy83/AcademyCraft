@@ -1,36 +1,71 @@
 package cn.academy.item;
 
+import cn.academy.terminal.App;
+import cn.academy.terminal.AppRegistry;
+import cn.academy.terminal.TerminalData;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.tooltip.TooltipType;
+import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
+import java.util.List;
+
 /**
  * Terminal application item.
- * Right-click opens a specific terminal app screen.
- * The app is identified by name (e.g. "skill_tree", "freq_transmitter", "media_player").
- *
- * Port notes:
- * - Original used LambdaLib2's terminal/app system with its own GUI framework.
- * - TODO: re-implement terminal GUI using vanilla Screen system.
+ * Right-click installs a specific terminal app.
  */
 public class ItemApp extends Item {
 
     public final String appName;
+    private App cachedApp;
 
     public ItemApp(String appName) {
         super(new Item.Settings().maxCount(1));
         this.appName = appName;
     }
 
+    private App getApp() {
+        if (cachedApp == null) {
+            cachedApp = AppRegistry.getByName(appName);
+        }
+        return cachedApp;
+    }
+
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        if (world.isClient) {
-            // TODO: open terminal app screen
-            // MinecraftClient.getInstance().setScreen(new TerminalAppScreen(appName));
+        ItemStack stack = user.getStackInHand(hand);
+        App app = getApp();
+        
+        if (app == null) {
+            return TypedActionResult.pass(stack);
         }
-        return TypedActionResult.success(user.getStackInHand(hand));
+
+        if (!world.isClient) {
+            TerminalData terminalData = TerminalData.get(user);
+            if (!terminalData.isTerminalInstalled()) {
+                user.sendMessage(Text.translatable("ac.terminal.notinstalled"), false);
+            } else if (terminalData.isInstalled(app)) {
+                user.sendMessage(Text.translatable("ac.terminal.app_alrdy_installed", app.getDisplayName()), false);
+            } else {
+                if (!user.getAbilities().creativeMode) {
+                    stack.decrement(1);
+                }
+                terminalData.installApp(user, app);
+                user.sendMessage(Text.translatable("ac.terminal.app_installed", app.getDisplayName()), false);
+            }
+        }
+        return TypedActionResult.success(stack, world.isClient());
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+        App app = getApp();
+        if (app != null) {
+            tooltip.add(app.getDisplayName());
+        }
     }
 }

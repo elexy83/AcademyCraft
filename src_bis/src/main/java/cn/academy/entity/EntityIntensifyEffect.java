@@ -11,7 +11,6 @@ import net.minecraft.world.World;
  * Generates arc pulses at different heights in quick succession.
  * Original: EntityIntensifyEffect.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityIntensifyEffect extends EntitySurroundArc {
 
     public EntityIntensifyEffect(EntityType<?> type, World world) {

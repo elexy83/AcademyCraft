@@ -17,9 +17,17 @@ repositories {
     mavenCentral()
 }
 
+sourceSets {
+    main {
+        java {
+            srcDirs += 'src/client/java'
+        }
+    }
+}
+
 loom {
     mods {
-        "academycraft" {
+        "academy" {
             sourceSet sourceSets.main
         }
     }
@@ -45,6 +53,8 @@ processResources {
     filesMatching("fabric.mod.json") {
         expand "version": project.version
     }
+
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 tasks.withType(JavaCompile).configureEach {

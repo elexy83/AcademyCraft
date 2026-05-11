@@ -16,8 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Energy Matrix tile entity — manages a wireless energy network.
- *
- * TODO: full implementation of network creation/management/GUI.
+ * Literal port.
  */
 public class TileMatrix extends BlockEntity implements IWirelessMatrix {
 
@@ -32,8 +31,12 @@ public class TileMatrix extends BlockEntity implements IWirelessMatrix {
         // Energy network ticking handled by WirelessSystem
     }
 
-    @Override public String getSsid()     { return ssid; }
-    @Override public String getPassword() { return password; }
+    @Override public String getSsid()         { return ssid; }
+    @Override public double getBandwidth()    { return 500; }
+    @Override public int    getCapacity()     { return 10; }
+    @Override public double getRange()        { return 20; }
+    @Override public String getNodePassword() { return password; }
+
     public void setSsid(String s)         { this.ssid = s; }
     public void setPassword(String p)     { this.password = p; }
 

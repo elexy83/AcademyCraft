@@ -86,9 +86,9 @@ public class TileMetalFormer extends BlockEntity
     public static void serverTick(World world, BlockPos pos, BlockState state, TileMetalFormer self) {
         // Drain energy from battery item
         ItemStack bat = self.items.get(SLOT_BATTERY);
-        if (!bat.isEmpty() && bat.getItem() instanceof ImagEnergyItem item) {
+        if (cn.academy.energy.api.IFItemManager.instance.isSupported(bat)) {
             double space = MAX_ENERGY - self.energy;
-            self.energy += item.pull(bat, Math.min(space, item.getBandwidth()), false);
+            self.energy += cn.academy.energy.api.IFItemManager.instance.pull(bat, space, false);
         }
 
         if (self.current != null) {

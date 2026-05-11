@@ -10,7 +10,6 @@ import net.minecraft.world.World;
  * Client-side railgun beam visual with sub-arc lightning effect.
  * Original: EntityRailgunFX.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityRailgunFX extends EntityRayBase {
 
     public EntityRailgunFX(EntityType<?> type, World world) {

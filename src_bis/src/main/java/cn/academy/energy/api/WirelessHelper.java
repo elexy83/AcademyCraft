@@ -28,4 +28,12 @@ public final class WirelessHelper {
         WiWorldData data = WiWorldData.get(be.getWorld());
         data.pushGeneratorEnergy(gen, amount);
     }
+
+    /** Link a wireless device (generator/receiver) to a node. */
+    public static void linkDeviceToNode(cn.academy.energy.api.block.IWirelessUser device, IWirelessNode node) {
+        BlockEntity be = device.asBlockEntity();
+        if (be == null || be.getWorld() == null) return;
+        WiWorldData data = WiWorldData.get(be.getWorld());
+        data.linkDeviceToNode(device, node);
+    }
 }

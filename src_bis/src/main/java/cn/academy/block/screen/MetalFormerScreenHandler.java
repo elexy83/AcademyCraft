@@ -30,6 +30,11 @@ public class MetalFormerScreenHandler extends ScreenHandler {
     @Nullable
     private final TileMetalFormer tile;
 
+    // Client-side constructor
+    public MetalFormerScreenHandler(int syncId, PlayerInventory playerInv, net.minecraft.util.math.BlockPos pos) {
+        this(syncId, playerInv, (TileMetalFormer) playerInv.player.getWorld().getBlockEntity(pos));
+    }
+
     // Server-side constructor (called from TileMetalFormer.createMenu)
     public MetalFormerScreenHandler(int syncId, PlayerInventory playerInv, @Nullable TileMetalFormer tile) {
         this(syncId, playerInv, tile,

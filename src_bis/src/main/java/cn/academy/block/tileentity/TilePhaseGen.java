@@ -11,14 +11,16 @@ import net.minecraft.world.World;
  * TODO: fluid handling via Fabric Fluid API.
  */
 public class TilePhaseGen extends TileGeneratorBase {
-    private static final double BANDWIDTH = 200.0;
+    private static final double BANDWIDTH = 40.0;
+    private static final double BUFFER = 5000.0;
 
     public TilePhaseGen(BlockPos pos, BlockState state) {
-        super(ACBlockEntities.PHASE_GEN, BANDWIDTH, pos, state);
+        super(ACBlockEntities.PHASE_GEN, BUFFER, BANDWIDTH, pos, state);
     }
 
     @Override
-    protected double generatePerTick(World world, BlockPos pos) {
-        return 0; // TODO: check fluid inventory
+    public double getGeneration(double required) {
+        return 0; // Handled by consumable items logic in future
     }
 }
+

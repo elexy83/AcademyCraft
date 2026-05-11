@@ -52,6 +52,7 @@ public class ACItems {
     public static final Item REINFORCED_IRON_PLATE      = new Item(new Item.Settings());
 
     // ---- Equipment / Functional ----
+    public static final FrequencyTransmitterItem FREQUENCY_TRANSMITTER = new FrequencyTransmitterItem();
     public static final ItemCoin            COIN                = new ItemCoin();
     public static final ItemDeveloper       DEVELOPER_PORTABLE  = new ItemDeveloper();
     public static final ItemEnergyBase      ENERGY_UNIT         = new ItemEnergyBase(10000, 20);
@@ -117,6 +118,7 @@ public class ACItems {
         reg("media_item",               MEDIA_ITEM);
         reg("silbarn",                  SILBARN);
         reg("terminal_installer",       TERMINAL_INSTALLER);
+        reg("frequency_transmitter",    FREQUENCY_TRANSMITTER);
         reg("tutorial",                 TUTORIAL);
         reg("windgen_fan",              WINDGEN_FAN);
         reg("logo",                     LOGO);
@@ -160,6 +162,7 @@ public class ACItems {
             entries.add(MEDIA_ITEM);
             entries.add(SILBARN);
             entries.add(TERMINAL_INSTALLER);
+            entries.add(FREQUENCY_TRANSMITTER);
             entries.add(TUTORIAL);
             entries.add(WINDGEN_FAN);
         });

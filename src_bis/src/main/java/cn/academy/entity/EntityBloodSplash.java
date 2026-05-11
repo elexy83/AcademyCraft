@@ -10,7 +10,6 @@ import net.minecraft.world.World;
  * Plays 10-frame sequence then discards.
  * Original: EntityBloodSplash.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityBloodSplash extends LocalEntity {
 
     private static final int FRAMES = 10;

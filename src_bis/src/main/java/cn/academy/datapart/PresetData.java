@@ -37,15 +37,28 @@ public class PresetData {
     public int getActivePreset() { return activePreset; }
 
     public void setActivePreset(int idx) {
-        if (idx >= 0 && idx < PRESET_COUNT) activePreset = idx;
+        if (idx >= 0 && idx < PRESET_COUNT) {
+            activePreset = idx;
+        }
+    }
+
+    public void syncToClient(PlayerEntity player) {
+        if (player instanceof net.minecraft.server.network.ServerPlayerEntity sp) {
+            // Re-sync all related data
+            cn.academy.network.NetworkManager.sendAbilityDataSync(sp, AbilityData.get(player));
+            cn.academy.network.NetworkManager.sendCPDataSync(sp, CPData.get(player));
+        }
     }
 
     public int getSlot(int preset, int slot) {
+        if (preset < 0 || preset >= PRESET_COUNT || slot < 0 || slot >= SLOT_COUNT) return -1;
         return presets[preset][slot];
     }
 
     public void setSlot(int preset, int slot, int ctrlID) {
-        presets[preset][slot] = ctrlID;
+        if (preset >= 0 && preset < PRESET_COUNT && slot >= 0 && slot < SLOT_COUNT) {
+            presets[preset][slot] = ctrlID;
+        }
     }
 
     /**

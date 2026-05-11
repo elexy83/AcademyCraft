@@ -11,7 +11,6 @@ import net.minecraft.world.World;
  * Client-side mining ray (luck variant) — uses fortune-tinted particles when rendered.
  * Original: EntityMineRayLuck.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMineRayLuck extends EntityRayBase {
 
     public EntityMineRayLuck(EntityType<?> type, World world) {

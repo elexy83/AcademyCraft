@@ -140,7 +140,12 @@ public class RangedRayDamage {
         if (state.isAir()) return energy;
         float hardness = state.getHardness(world, pos);
         if (hardness < 0) hardness = 233333;
-        // TODO: fire BlockDestroyEvent via Fabric event system
+        
+        // Fire BlockDestroyEvent via Fabric event system
+        if (new cn.academy.event.BlockDestroyEvent(player, pos).dispatch()) {
+            return energy; // Destruction canceled
+        }
+
         if (energy >= hardness) {
             state.getBlock().dropStacks(state, (ServerWorld) world, pos, null, player, player.getMainHandStack());
             if (playSound && Math.random() < 0.1) {
@@ -180,9 +185,11 @@ public class RangedRayDamage {
 
         @Override
         protected boolean applyAttack(Entity target, float damage) {
-            // TODO: fire ReflectEvent via Fabric event; reflectCallback.accept(target) if reflected.
-            // For now: always deal damage normally (no reflection).
-            ctx.attack(target, damage);
+            if (new cn.academy.event.ability.ReflectEvent(target).dispatch()) {
+                if (reflectCallback != null) reflectCallback.accept(target);
+            } else {
+                ctx.attack(target, damage);
+            }
             return true;
         }
     }

@@ -63,6 +63,15 @@ public class ArcGen extends Skill {
             listen(MSG_PERFORM, args -> {
                 if (!isRemote()) s_perform();
             });
+            listen(MSG_EFFECT, args -> {
+                if (isRemote()) {
+                    float range = (Float) args[0];
+                    cn.academy.entity.EntityArc arc = new cn.academy.entity.EntityArc(
+                            cn.academy.entity.ACEntities.ARC, player);
+                    arc.length = range;
+                    player.getWorld().spawnEntity(arc);
+                }
+            });
         }
 
         private void s_perform() {

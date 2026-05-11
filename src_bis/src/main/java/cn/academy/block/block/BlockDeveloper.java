@@ -7,9 +7,11 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.entity.BlockEntityTicker;
 import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -28,6 +30,17 @@ public class BlockDeveloper extends ACBlockContainer {
     @Nullable @Override
     public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
         return new TileDeveloper(developerType, pos, state);
+    }
+
+    @Override
+    protected ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, BlockHitResult hit) {
+        if (!world.isClient) {
+            BlockEntity blockEntity = world.getBlockEntity(pos);
+            if (blockEntity instanceof TileDeveloper tile) {
+                tile.use(player);
+            }
+        }
+        return ActionResult.SUCCESS;
     }
 
     @Nullable @Override

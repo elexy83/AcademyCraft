@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "academy:reinforced_iron_plate"
+    }
+  },
+  "pattern": [
+    "IRI",
+    "R R",
+    "IRI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "academy:machine_frame"
+  }
+}

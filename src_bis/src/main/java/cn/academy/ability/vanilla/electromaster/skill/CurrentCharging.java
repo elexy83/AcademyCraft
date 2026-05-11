@@ -48,16 +48,36 @@ public class CurrentCharging extends Skill {
 
         public ChargingContext(PlayerEntity p, CurrentCharging s) { super(p, s); }
 
+        @Environment(EnvType.CLIENT)
+        private cn.academy.entity.EntitySurroundArc effect;
+
         @Override
         protected void initListeners() {
             listen(MSG_MADEALIVE, args -> { if (!isRemote()) s_onStart(); });
             listen(MSG_KEYDOWN,   args -> { if (isRemote())  sendToServer(MSG_EFFECT_START); });
-            listen(MSG_EFFECT_START, args -> { if (!isRemote()) sendToClient(MSG_EFFECT_START); });
+            listen(MSG_EFFECT_START, args -> {
+                if (!isRemote()) {
+                    sendToClient(MSG_EFFECT_START);
+                } else {
+                    effect = new cn.academy.entity.EntitySurroundArc(cn.academy.entity.ACEntities.SURROUND_ARC, player);
+                    effect.setArcType(cn.academy.entity.EntitySurroundArc.ArcType.THIN);
+                    effect.life = 10000; // Lives as long as charging
+                    player.getWorld().spawnEntity(effect);
+                }
+            });
             listen(MSG_TICK,      args -> { if (!isRemote()) s_tick(); });
             listen(MSG_KEYUP,     args -> { if (isRemote())  sendToServer(MSG_EFFECT_END); });
             listen(MSG_KEYABORT,  args -> { if (isRemote())  sendToServer(MSG_EFFECT_END); });
             listen(MSG_EFFECT_END, args -> {
-                if (!isRemote()) { sendToClient(MSG_EFFECT_END); terminate(); }
+                if (!isRemote()) {
+                    sendToClient(MSG_EFFECT_END);
+                    terminate();
+                } else {
+                    if (effect != null) {
+                        effect.discard();
+                        effect = null;
+                    }
+                }
             });
         }
 
@@ -87,7 +107,7 @@ public class CurrentCharging extends Skill {
                     return;
                 }
                 ImagEnergyItem energyItem = (ImagEnergyItem) held.getItem();
-                boolean good = energyItem.push(held, chargeSpeed, false) > 0;
+                boolean good = cn.academy.energy.api.IFItemManager.instance.push(held, chargeSpeed, false) > 0;
                 AbilityData.get(player).addSkillExp(player, skill, good ? 0.0001f : 0.00003f);
             } else {
                 // Raycast to energy block

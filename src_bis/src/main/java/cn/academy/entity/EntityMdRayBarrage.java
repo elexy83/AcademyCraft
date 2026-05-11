@@ -10,7 +10,6 @@ import net.minecraft.world.World;
  * Each SubRay stores yaw/pitch offsets relative to the entity's look direction.
  * Original: EntityMdRayBarrage.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMdRayBarrage extends EntityRayBase {
 
     public static class SubRay {

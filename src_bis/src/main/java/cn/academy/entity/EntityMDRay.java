@@ -12,7 +12,6 @@ import net.minecraft.world.World;
  * Spawned from skill client-side after MSG_PERFORM.
  * Original: EntityMDRay.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMDRay extends EntityRayBase {
 
     public EntityMDRay(EntityType<?> type, World world) {

@@ -17,7 +17,7 @@ public class DevConditionDeveloperType implements IDevCondition {
 
     @Override
     public boolean accepts(AbilityData data, IDeveloper dev, Skill skill) {
-        return dev.getType().ordinal() >= required.ordinal();
+        return dev.getDeveloperType().ordinal() >= required.ordinal();
     }
 
     @Override

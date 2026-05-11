@@ -66,7 +66,7 @@ public class CPData {
         if (aData.hasCategory()) {
             // CP recovery
             if (untilRecover == 0) {
-                float recover = getCPRecoverSpeed() * GenericSkills.getCPRecoverMultiplier(player);
+                float recover = getCPRecoverSpeed(player) * GenericSkills.getCPRecoverMultiplier(player);
                 curCP = Math.min(getMaxCP(), curCP + recover);
             } else {
                 untilRecover--;
@@ -74,7 +74,7 @@ public class CPData {
 
             // Overload recovery
             if (untilOverloadRecover == 0) {
-                float recover = getOverloadRecoverSpeed();
+                float recover = getOverloadRecoverSpeed(player);
                 curOverload -= recover;
                 if (curOverload <= 0) {
                     overloadFine = true;
@@ -236,8 +236,13 @@ public class CPData {
 
     public void recalcMaxValue(PlayerEntity player) {
         AbilityData data = AbilityData.get(player);
-        maxCP = getInitCP(data.getLevel()) + GenericSkills.getBonusMaxCP(player);
-        maxOverload = getInitOverload(data.getLevel()) + GenericSkills.getBonusMaxOverload(player);
+        
+        float initCP = getInitCP(data.getLevel()) + GenericSkills.getBonusMaxCP(player);
+        maxCP = new cn.academy.event.ability.CalcEvent.MaxCP(player, initCP).calc();
+        
+        float initOverload = getInitOverload(data.getLevel()) + GenericSkills.getBonusMaxOverload(player);
+        maxOverload = new cn.academy.event.ability.CalcEvent.MaxOverload(player, initOverload).calc();
+        
         curCP = getMaxCP();
         curOverload = 0;
         syncToClient(player);
@@ -284,13 +289,15 @@ public class CPData {
         return level < table.length ? table[level] : 50;
     }
 
-    private float getCPRecoverSpeed() {
-        return 0.0003f * maxCP * (1 + curCP / maxCP);
+    private float getCPRecoverSpeed(PlayerEntity player) {
+        float base = 0.0003f * maxCP * (1 + curCP / maxCP);
+        return new cn.academy.event.ability.CalcEvent.CPRecoverSpeed(player, base).calc();
     }
 
-    private float getOverloadRecoverSpeed() {
-        return Math.max(0.002f * maxOverload,
+    private float getOverloadRecoverSpeed(PlayerEntity player) {
+        float base = Math.max(0.002f * maxOverload,
                 0.007f * maxOverload * (1 - curOverload / maxOverload / 2));
+        return new cn.academy.event.ability.CalcEvent.OverloadRecoverSpeed(player, base).calc();
     }
 
     private int getCPRecoverCooldown()       { return 60; }  // TODO: from config

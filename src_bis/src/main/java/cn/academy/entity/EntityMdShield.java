@@ -11,7 +11,6 @@ import net.minecraft.world.World;
  * Client-side Meltdowner shield visual floating in front of the caster.
  * Original: EntityMdShield.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMdShield extends LocalEntity {
 
     public static final float SIZE = 1.8f;

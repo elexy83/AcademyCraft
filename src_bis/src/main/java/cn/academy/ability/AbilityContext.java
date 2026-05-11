@@ -47,13 +47,13 @@ public class AbilityContext {
     // ---- Damage ----
 
     public void attack(Entity target, float damage) {
-        float finalDamage = getFinalDamage(damage);
+        float finalDamage = getFinalDamage(target, damage);
         if (finalDamage > 0 && canAttack(target))
             target.damage(new SkillDamageSource((ServerWorld) player.getWorld(), player, skill), finalDamage);
     }
 
     public void attackIgnoreArmor(Entity target, float damage) {
-        float finalDamage = getFinalDamage(damage);
+        float finalDamage = getFinalDamage(target, damage);
         if (finalDamage > 0 && canAttack(target)) {
             // 1.21: DamageType with bypasses_armor tag needed for true armor bypass.
             // For now, uses normal damage — TODO: register SkillDamageType with bypasses_armor.
@@ -61,16 +61,22 @@ public class AbilityContext {
         }
     }
 
-    /** Attempts a reflectable attack. If the target reflects (TODO: ReflectEvent), reflectCallback runs instead. */
+    /** Attempts a reflectable attack. If the target reflects, reflectCallback runs instead. */
     public void attackReflect(Entity target, float damage, Runnable reflectCallback) {
-        // TODO: post ReflectEvent via Fabric event; for now always deal damage normally.
-        attack(target, damage);
+        if (new cn.academy.event.ability.ReflectEvent(target).dispatch()) {
+            if (reflectCallback != null) reflectCallback.run();
+        } else {
+            attack(target, damage);
+        }
     }
 
     public boolean canAttack(Entity entity) {
         // Item frames and paintings are decoration — only hit if block-break allowed.
         if (entity instanceof ItemFrameEntity || entity instanceof AbstractDecorationEntity)
             return canBreakBlock(entity.getWorld());
+        // Check AbilityPipeline
+        if (entity instanceof PlayerEntity && !AbilityPipeline.canAttackPlayer())
+            return false;
         return true;
     }
 
@@ -125,15 +131,14 @@ public class AbilityContext {
     // ---- Block-break permission ----
 
     public boolean canBreakBlock(World world) {
-        // TODO: wire to AbilityPipeline once ported.
-        return skill.shouldDestroyBlocks();
+        return skill.shouldDestroyBlocks() && AbilityPipeline.canBreakBlock(world);
     }
 
     // ---- Internals ----
 
-    private float getFinalDamage(float damage) {
-        // TODO: multiply by global damage scale from CalcEvent / config.
-        return skill.getDamageScale() * damage;
+    private float getFinalDamage(Entity target, float damage) {
+        float initial = skill.getDamageScale() * damage;
+        return new cn.academy.event.ability.CalcEvent.SkillAttack(player, skill, target, initial).calc();
     }
 
     // Helper for skill logic: get ServerWorld (asserts server-side).

@@ -10,7 +10,6 @@ import net.minecraft.world.World;
  * Color is configurable before spawning.
  * Original: EntityRippleMark.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityRippleMark extends LocalEntity {
 
     /** RGBA packed color, default white opaque. */

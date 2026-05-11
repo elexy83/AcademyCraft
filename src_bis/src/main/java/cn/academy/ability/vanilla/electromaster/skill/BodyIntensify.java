@@ -47,13 +47,31 @@ public class BodyIntensify extends Skill {
 
         public IntensifyContext(PlayerEntity p, BodyIntensify s) { super(p, s); }
 
+        @Environment(EnvType.CLIENT)
+        private cn.academy.entity.EntitySurroundArc effect;
+
         @Override
         protected void initListeners() {
-            listen(MSG_MADEALIVE,  args -> { if (!isRemote()) s_consume();             });
+            listen(MSG_MADEALIVE,  args -> {
+                if (!isRemote()) {
+                    s_consume();
+                } else {
+                    effect = new cn.academy.entity.EntitySurroundArc(cn.academy.entity.ACEntities.SURROUND_ARC, player);
+                    effect.setArcType(cn.academy.entity.EntitySurroundArc.ArcType.NORMAL);
+                    effect.life = 10000;
+                    player.getWorld().spawnEntity(effect);
+                }
+            });
             listen(MSG_TICK,       args -> { if (!isRemote()) s_onTick();              });
             listen(MSG_KEYUP,      args -> { if (isRemote())  sendToServer(MSG_END);   });
             listen(MSG_KEYABORT,   args -> { if (isRemote())  terminate();             });
             listen(MSG_END,        args -> { if (!isRemote()) s_onEnd();               });
+            listen(MSG_EFFECT_END, args -> {
+                if (isRemote() && effect != null) {
+                    effect.discard();
+                    effect = null;
+                }
+            });
         }
 
         private void s_consume() {

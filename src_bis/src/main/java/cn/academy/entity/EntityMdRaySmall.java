@@ -9,7 +9,6 @@ import net.minecraft.world.World;
  * Small Meltdowner ray visual (used by ElectronMissile barrage).
  * Original: EntityMdRaySmall.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMdRaySmall extends EntityRayBase {
 
     public EntityMdRaySmall(EntityType<?> type, World world) {

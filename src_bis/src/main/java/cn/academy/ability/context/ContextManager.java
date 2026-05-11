@@ -80,7 +80,9 @@ public class ContextManager {
         // No serverID yet — will be set when server responds
         // Send activation packet to server
         String typeId = getTypeId((Class<? extends Context<?>>) context.getClass());
-        NetworkManager.sendContextActivate(typeId, context.skill);
+        if (NetworkManager.clientSender != null) {
+            NetworkManager.clientSender.sendContextActivate(typeId, context.skill);
+        }
         getClientContexts().put(-1, context); // temporary; updated when server confirms
     }
 
@@ -119,12 +121,12 @@ public class ContextManager {
         }
     }
 
-    // ---- Message routing (all sides check direction) ----
-
     public void mToServer(Context<?> ctx, String channel, Object[] args) {
         if (ctx.isRemote()) {
             // Client → Server packet
-            NetworkManager.sendContextMessage(ctx.serverID, channel, args, true);
+            if (NetworkManager.clientSender != null) {
+                NetworkManager.clientSender.sendContextMessage(ctx.serverID, channel, args);
+            }
         } else {
             // Already on server: just deliver locally
             ctx.receiveMessage(channel, args);
@@ -134,7 +136,9 @@ public class ContextManager {
     public void mToClient(Context<?> ctx, String channel, Object[] args) {
         if (!ctx.isRemote()) {
             // Server → Client packet
-            NetworkManager.sendContextMessage(ctx.serverID, channel, args, false);
+            cn.academy.network.NetworkManager.sendContextMessage(
+                ctx.player instanceof ServerPlayerEntity ? (ServerPlayerEntity) ctx.player : null,
+                ctx.serverID, channel, args);
         } else {
             ctx.receiveMessage(channel, args);
         }
@@ -147,7 +151,9 @@ public class ContextManager {
     public void mToLocal(Context<?> ctx, String channel, Object[] args) {
         if (!ctx.isRemote()) {
             // Server: send to the owner client only
-            NetworkManager.sendContextMessage(ctx.serverID, channel, args, false);
+            cn.academy.network.NetworkManager.sendContextMessage(
+                ctx.player instanceof ServerPlayerEntity ? (ServerPlayerEntity) ctx.player : null,
+                ctx.serverID, channel, args);
         } else if (ctx.isLocal()) {
             ctx.receiveMessage(channel, args);
         }
@@ -156,7 +162,7 @@ public class ContextManager {
     public void mToExceptLocal(Context<?> ctx, String channel, Object[] args) {
         if (!ctx.isRemote()) {
             // Broadcast to clients near player, but not the owning client
-            NetworkManager.sendContextMessageExceptOwner(ctx.serverID, channel, args);
+            cn.academy.network.NetworkManager.sendContextMessageExceptOwner(ctx.serverID, channel, args);
         }
     }
 

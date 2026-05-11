@@ -31,8 +31,8 @@ public abstract class ACBlockContainer extends Block implements BlockEntityProvi
     }
 
     @Override
-    public ActionResult onUse(BlockState state, World world, BlockPos pos,
-                              PlayerEntity player, BlockHitResult hit) {
+    protected ActionResult onUse(BlockState state, World world, BlockPos pos,
+                                 PlayerEntity player, BlockHitResult hit) {
         if (!world.isClient) {
             BlockEntity be = world.getBlockEntity(pos);
             if (be instanceof net.minecraft.screen.NamedScreenHandlerFactory factory) {

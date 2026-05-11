@@ -13,7 +13,6 @@ import net.minecraft.world.World;
  * Length and duration configurable by skill code.
  * Original: EntityArc.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityArc extends LocalEntity {
 
     public double length  = 20.0;

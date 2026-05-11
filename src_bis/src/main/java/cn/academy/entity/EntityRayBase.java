@@ -16,11 +16,10 @@ import net.minecraft.world.World;
  * - EntityAdvanced + GameTimer replaced with tick-based timing.
  * - @SideOnly(Side.CLIENT) → @Environment(EnvType.CLIENT).
  * - posX/Y/Z → getX/Y/Z().
- * - ignoreFrustumCheck → ignoreCameraFrustum.
+ * ignoreFrustumCheck → ignoreCameraFrustum.
  * Original: EntityRayBase.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
-public class EntityRayBase extends LocalEntity {
+ public class EntityRayBase extends LocalEntity {
 
     public PlayerEntity spawner;
 

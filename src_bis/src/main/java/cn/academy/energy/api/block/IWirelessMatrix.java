@@ -1,6 +1,11 @@
 package cn.academy.energy.api.block;
 
-public interface IWirelessMatrix extends IWirelessTile {
+/**
+ * Interface for the Energy Matrix tile entity.
+ */
+public interface IWirelessMatrix extends IWirelessUser {
     String getSsid();
-    String getPassword();
+    double getBandwidth();
+    int    getCapacity();
+    double getRange();
 }

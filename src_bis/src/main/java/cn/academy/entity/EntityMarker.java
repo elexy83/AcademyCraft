@@ -11,7 +11,6 @@ import net.minecraft.world.World;
  * Used by FleshRipping and ShiftTeleport for visual targeting.
  * Original: EntityMarker.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMarker extends LocalEntity {
 
     public Entity target = null;

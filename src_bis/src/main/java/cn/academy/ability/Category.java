@@ -29,7 +29,6 @@ public class Category {
     protected Identifier icon, overlay, developerIcon;
 
     /** RGBA color style packed as 0xRRGGBBAA. Default white (opaque). */
-    @Environment(EnvType.CLIENT)
     private int colorStyle;
 
     public Category(String name) {
@@ -40,18 +39,15 @@ public class Category {
     }
 
     /** Set color style (alpha defaults to 255). */
-    @Environment(EnvType.CLIENT)
     public void setColorStyle(int r, int g, int b) {
         setColorStyle(r, g, b, 255);
     }
 
-    @Environment(EnvType.CLIENT)
     public void setColorStyle(int r, int g, int b, int a) {
         this.colorStyle = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
     }
 
     /** @return packed RGBA int */
-    @Environment(EnvType.CLIENT)
     public int getColorStyle() {
         return colorStyle;
     }

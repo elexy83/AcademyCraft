@@ -23,6 +23,9 @@
     ],
     "client": [
       "cn.academy.AcademyCraftClient"
+    ],
+    "fabric-datagen": [
+      "cn.academy.datagen.ACDataGenerator"
     ]
   },
   "mixins": [

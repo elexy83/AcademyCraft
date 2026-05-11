@@ -12,7 +12,6 @@ import net.minecraft.world.World;
  * Follows the target entity position every tick.
  * Original: EntitySurroundArc.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntitySurroundArc extends LocalEntity {
 
     /** Arc appearance preset. Stub — ArcFactory not yet ported. */

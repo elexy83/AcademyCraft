@@ -12,7 +12,6 @@ import net.minecraft.world.World;
  * Follows player position and look direction each tick.
  * Original: EntityDiamondShield.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityDiamondShield extends LocalEntity {
 
     public static final float SIZE = 1.8f;

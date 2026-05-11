@@ -45,6 +45,12 @@ public final class ACDataAttachments {
             .initializer(PresetData::new)
             .buildAndRegister(AcademyCraft.id("preset_data"));
 
+    public static final AttachmentType<cn.academy.terminal.TerminalData> TERMINAL_DATA = AttachmentRegistry
+            .<cn.academy.terminal.TerminalData>builder()
+            .persistent(cn.academy.terminal.TerminalData.CODEC)
+            .initializer(cn.academy.terminal.TerminalData::new)
+            .buildAndRegister(AcademyCraft.id("terminal_data"));
+
     private ACDataAttachments() {}
 
     /** Called from AcademyCraft.onInitialize() to trigger static init. */

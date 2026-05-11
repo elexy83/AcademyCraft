@@ -5,7 +5,7 @@ package cn.academy.ability.develop;
  * (portable developer item, block developers).
  */
 public interface IDeveloper {
-    DeveloperType getType();
+    DeveloperType getDeveloperType();
 
     /** Returns the current energy stored (IF units). */
     double getEnergy();

@@ -12,7 +12,6 @@ import net.minecraft.world.World;
  * Persists until explicitly discarded by skill code.
  * Original: EntityMineRayBasic.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMineRayBasic extends EntityRayBase {
 
     public EntityMineRayBasic(EntityType<?> type, World world) {

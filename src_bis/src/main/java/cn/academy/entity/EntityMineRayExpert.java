@@ -11,7 +11,6 @@ import net.minecraft.world.World;
  * Client-side mining ray (expert) — slightly thicker than basic, same follow logic.
  * Original: EntityMineRayExpert.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityMineRayExpert extends EntityRayBase {
 
     public EntityMineRayExpert(EntityType<?> type, World world) {

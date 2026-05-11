@@ -91,9 +91,9 @@ public class TileImagFusor extends BlockEntity
     public static void serverTick(World world, BlockPos pos, BlockState state, TileImagFusor self) {
         // Drain energy from battery item
         ItemStack bat = self.items.get(SLOT_ENERGY_INPUT);
-        if (!bat.isEmpty() && bat.getItem() instanceof ImagEnergyItem item) {
+        if (cn.academy.energy.api.IFItemManager.instance.isSupported(bat)) {
             double space = MAX_ENERGY - self.energy;
-            self.energy += item.pull(bat, Math.min(space, item.getBandwidth()), false);
+            self.energy += cn.academy.energy.api.IFItemManager.instance.pull(bat, space, false);
         }
 
         // Convert MatterUnit (phase liquid) from IMAG_INPUT into internal liquid

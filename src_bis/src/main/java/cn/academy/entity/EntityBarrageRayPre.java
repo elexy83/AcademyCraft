@@ -9,7 +9,6 @@ import net.minecraft.world.World;
  * Single pre-barrage ray that plays before the main RayBarrage scatter.
  * Original: EntityBarrageRayPre.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityBarrageRayPre extends EntityRayBase {
 
     public EntityBarrageRayPre(EntityType<?> type, World world) {

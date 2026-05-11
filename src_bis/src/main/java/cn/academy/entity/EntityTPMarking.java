@@ -12,7 +12,6 @@ import net.minecraft.world.World;
  * Shown at the would-be teleport position while the player holds the MarkTeleport key.
  * Original: EntityTPMarking.java (Forge 1.12.2)
  */
-@Environment(EnvType.CLIENT)
 public class EntityTPMarking extends LocalEntity {
 
     public final PlayerEntity player;

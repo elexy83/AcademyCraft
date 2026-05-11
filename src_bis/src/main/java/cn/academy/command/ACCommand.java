@@ -1,5 +1,8 @@
 package cn.academy.command;
 
+import cn.academy.ability.Category;
+import cn.academy.ability.CategoryManager;
+import cn.academy.datapart.AbilityData;
 import cn.academy.datapart.PresetData;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -39,6 +42,50 @@ public class ACCommand {
                             )
                         )
                     )
+                )
+                .then(literal("cat")
+                    .then(argument("category", IntegerArgumentType.integer(0, 10))
+                        .executes(context -> {
+                            int catId = IntegerArgumentType.getInteger(context, "category");
+                            var player = context.getSource().getPlayer();
+                            if (player != null) {
+                                Category cat = CategoryManager.INSTANCE.getCategory(catId);
+                                if (cat != null) {
+                                    AbilityData data = AbilityData.get(player);
+                                    data.setCategory(player, cat);
+                                    context.getSource().sendFeedback(() -> Text.literal("Set category to " + cat.getName()), false);
+                                } else {
+                                    context.getSource().sendFeedback(() -> Text.literal("Category not found."), false);
+                                }
+                            }
+                            return 1;
+                        })
+                    )
+                )
+                .then(literal("level")
+                    .then(argument("level", IntegerArgumentType.integer(1, 5))
+                        .executes(context -> {
+                            int lvl = IntegerArgumentType.getInteger(context, "level");
+                            var player = context.getSource().getPlayer();
+                            if (player != null) {
+                                AbilityData data = AbilityData.get(player);
+                                data.setLevel(player, lvl);
+                                context.getSource().sendFeedback(() -> Text.literal("Set level to " + lvl), false);
+                            }
+                            return 1;
+                        })
+                    )
+                )
+                .then(literal("learn_all")
+                    .executes(context -> {
+                        var player = context.getSource().getPlayer();
+                        if (player != null) {
+                            AbilityData data = AbilityData.get(player);
+                            data.learnAllSkills();
+                            context.getSource().sendFeedback(() -> Text.literal("Learned all skills for current category."), false);
+                        }
+                        return 1;
+                    })
                 )
             );
         });

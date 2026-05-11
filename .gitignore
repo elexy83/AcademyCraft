@@ -82,3 +82,5 @@ imgui.ini
 .env
 .env
 .env
+
+/src_bis/gradle.properties

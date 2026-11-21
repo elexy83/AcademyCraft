@@ -1,66 +1,53 @@
 package cn.academy.ability.vanilla.vecmanip;
 
 import cn.academy.ability.Category;
-import cn.academy.ability.Skill;
 import cn.academy.ability.vanilla.VanillaCategories;
 import cn.academy.ability.vanilla.vecmanip.skill.*;
 
-/**
- * Vector Manipulation ability category — physics-based force skills.
- * Original: CatVecManip.java (Forge 1.12.2)
- */
 public class CatVecManip extends Category {
-
-    public static final Skill
-        directedShock   = DirectedShock.INSTANCE,
-        groundshock     = Groundshock.INSTANCE,
-        vecAccel        = VecAccel.INSTANCE,
-        vecDeviation    = VecDeviation.INSTANCE,
-        directedBlast   = DirectedBlastwave.INSTANCE,
-        stormWing       = StormWing.INSTANCE,
-        bloodRetrograde = BloodRetrograde.INSTANCE,
-        vecReflection   = VecReflection.INSTANCE,
-        plasmaCannon    = PlasmaCannon.INSTANCE;
 
     public CatVecManip() {
         super("vecmanip");
-        setColorStyle(0, 0, 0);
+        setColorStyle(0,0,0);
 
-        directedShock.setPosition(16, 45);
-        groundshock.setPosition(64, 85);
-        vecAccel.setPosition(76, 40);
-        vecDeviation.setPosition(145, 53);
-        directedBlast.setPosition(136, 80);
-        stormWing.setPosition(130, 20);
-        bloodRetrograde.setPosition(204, 83);
-        vecReflection.setPosition(210, 50);
-        plasmaCannon.setPosition(175, 14);
+        DirectedShock.INSTANCE.setPosition(16, 45);
+        Groundshock.INSTANCE.setPosition(64, 85);
+        VecAccel.INSTANCE.setPosition(76, 40);
+        VecDeviation.INSTANCE.setPosition(145, 53);
+        DirectedBlastwave.INSTANCE.setPosition(136, 80);
+        StormWing.INSTANCE.setPosition(130, 20);
+        BloodRetrograde.INSTANCE.setPosition(204, 83);
+        VecReflection.INSTANCE.setPosition(210, 50);
+        PlasmaCannon.INSTANCE.setPosition(175, 14);
 
-        // Lv1
-        addSkill(directedShock);
-        addSkill(groundshock);
-        // Lv2
-        addSkill(vecAccel);
-        addSkill(vecDeviation);
-        // Lv3
-        addSkill(directedBlast);
-        addSkill(stormWing);
-        // Lv4
-        addSkill(bloodRetrograde);
-        addSkill(vecReflection);
-        // Lv5
-        addSkill(plasmaCannon);
+        // Level 1
+        addSkill(DirectedShock.INSTANCE);
+        addSkill(Groundshock.INSTANCE);
+
+        // 2
+        addSkill(VecAccel.INSTANCE);
+        addSkill(VecDeviation.INSTANCE);
+
+        // 3
+        addSkill(DirectedBlastwave.INSTANCE);
+        addSkill(StormWing.INSTANCE);
+
+        // 4
+        addSkill(BloodRetrograde.INSTANCE);
+        addSkill(VecReflection.INSTANCE);
+
+        // 5
+        addSkill(PlasmaCannon.INSTANCE);
+
+        Groundshock.INSTANCE.setParent(DirectedShock.INSTANCE);
+        VecAccel.INSTANCE.setParent(DirectedShock.INSTANCE);
+        VecDeviation.INSTANCE.setParent(VecAccel.INSTANCE);
+        DirectedBlastwave.INSTANCE.setParent(Groundshock.INSTANCE);
+        StormWing.INSTANCE.setParent(VecAccel.INSTANCE);
+        BloodRetrograde.INSTANCE.setParent(DirectedBlastwave.INSTANCE);
+        VecReflection.INSTANCE.setParent(VecDeviation.INSTANCE);
+        PlasmaCannon.INSTANCE.setParent(StormWing.INSTANCE);
 
         VanillaCategories.addGenericSkills(this);
-
-        // Deps (original uses setParent(skill) with no required-exp — defaults to 0.0f)
-        groundshock.setParent(directedShock);
-        vecAccel.setParent(directedShock);
-        vecDeviation.setParent(vecAccel);
-        directedBlast.setParent(groundshock);
-        stormWing.setParent(vecAccel);
-        bloodRetrograde.setParent(directedBlast);
-        vecReflection.setParent(vecDeviation);
-        plasmaCannon.setParent(stormWing);
     }
 }

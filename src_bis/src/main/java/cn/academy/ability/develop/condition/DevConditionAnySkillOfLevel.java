@@ -1,27 +1,46 @@
 package cn.academy.ability.develop.condition;
 
 import cn.academy.ability.Skill;
-import cn.academy.ability.develop.IDeveloper;
 import cn.academy.datapart.AbilityData;
-import net.minecraft.text.Text;
+import cn.academy.ability.develop.IDeveloper;
+import cn.academy.Resources;
+import cn.lambdalib2.util.I18n;
+import net.minecraft.util.Identifier;
 
-/** Dev condition: player must have learned at least {@code requiredLevel} skills. */
+/**
+ * @author WeAthFolD
+ */
 public class DevConditionAnySkillOfLevel implements IDevCondition {
+    
+    final int level;
 
-    private final int requiredLevel;
+    final Identifier res;
 
-    public DevConditionAnySkillOfLevel(int requiredLevel) {
-        this.requiredLevel = requiredLevel;
+    public DevConditionAnySkillOfLevel(int _level) {
+        level = _level;
+        res = Resources.getTexture("abilities/condition/any" + level);
+    }
+    
+    @Override
+    public boolean accepts(AbilityData data, IDeveloper developer, Skill skill) {
+        if(!data.hasCategory())
+            return false;
+
+        for(Skill s : data.getCategory().getSkillsOfLevel(level)) {
+            if(data.isSkillLearned(s))
+                return true;
+        }
+        return false;
     }
 
     @Override
-    public boolean accepts(AbilityData data, IDeveloper dev, Skill skill) {
-        if (!data.hasCategory()) return false;
-        return data.getLearnedSkillList().size() >= requiredLevel;
+    public Identifier getIcon() {
+        return res;
     }
 
     @Override
-    public Text getDescription() {
-        return Text.translatable("ac.dev.cond.any_skill_lv", requiredLevel);
+    public String getHintText() {
+        return I18n.format("ac.skill_tree.anyskill", level);
     }
+
 }

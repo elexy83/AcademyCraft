@@ -1,76 +1,101 @@
 package cn.academy.datapart;
 
+import cn.academy.ACConfig;
 import cn.academy.ability.Category;
 import cn.academy.ability.CategoryManager;
 import cn.academy.ability.Skill;
-import cn.academy.event.ability.CategoryChangeEvent;
-import cn.academy.event.ability.LevelChangeEvent;
-import cn.academy.event.ability.SkillExpChangedEvent;
-import cn.academy.event.ability.SkillLearnEvent;
-import com.google.common.collect.ImmutableList;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import cn.academy.analytic.events.AnalyticLevelUpEvent;
+import cn.academy.event.ability.*;
+import cn.lambdalib2.datapart.DataPart;
+import cn.lambdalib2.datapart.EntityData;
+import cn.lambdalib2.datapart.RegDataPart;
+import cn.lambdalib2.s11n.SerializeIncluded;
+import cn.lambdalib2.s11n.nbt.NBTS11n;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import com.google.common.base.Preconditions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.util.Side;
 
-import java.util.*;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Stores player ability data: category, learned skills, skill exps, level.
- *
- * Port notes:
- * - Replaces LambdaLib2 DataPart with Fabric AttachmentType (see ACDataAttachments).
- * - @SerializeIncluded + NBTS11n replaced with a manual NBT codec.
- * - LambdaLib2 NetworkMessage @Listener replaced with direct method calls
- *   + fabric event dispatch.
- * - DataPart.setTick/setNBTStorage/setClientNeedSync replaced by:
- *   - Ticking via ServerTickEvents
- *   - NBT via the AttachmentType codec
- *   - Client sync via explicit network packets (see NetworkManager)
- *
- * Usage:
- *   AbilityData data = player.getAttachedOrCreate(ACDataAttachments.ABILITY_DATA);
+ * This DataPart handles player category, player learned skills and respective skill exps.
  */
-public class AbilityData {
+@RegDataPart(PlayerEntity.class)
+public class AbilityData extends DataPart<PlayerEntity> {
 
-    // Persistence codec: round-trips through NbtCompound using toNbt/fromNbt.
-    public static final Codec<AbilityData> CODEC =
-            NbtCompound.CODEC.xmap(AbilityData::fromNbt, AbilityData::toNbt);
-
-    private int catID = -1;
-    private BitSet learnedSkills = new BitSet(32);
-    private float[] skillExps = new float[32];
-    private int level = 0;
-    private float expAddedThisLevel = 0;
-
-    private int updateTicker = 0;
-
-    public AbilityData() {}
 
     public static AbilityData get(PlayerEntity player) {
-        return player.getAttachedOrCreate(ACDataAttachments.ABILITY_DATA);
+        return EntityData.get(player).getPart(AbilityData.class);
     }
 
-    // ---- Category ----
+    private static final String MSG_CAT_CHANGE = "cat_change", MSG_SKILL_LEARNED = "skill_learned";
 
-    /** Server only. Change player's ability category. */
-    public void setCategory(PlayerEntity player, Category c) {
-        int id = (c == null) ? -1 : c.getCategoryID();
-        if (id == catID) return;
-        catID = id;
-        if (catID != -1 && level == 0) level = 1;
-        if (catID == -1 && level != 0) level = 0;
-        Arrays.fill(skillExps, 0.0f);
-        learnedSkills.set(0, learnedSkills.size(), false);
-        // Fire event
-        ACEvents.post(new CategoryChangeEvent(player));
+    @SerializeIncluded
+    private int catID = -1;
+    @SerializeIncluded
+    private BitSet learnedSkills;
+    @SerializeIncluded
+    private float[] skillExps;
+    @SerializeIncluded
+    private int level;
+    @SerializeIncluded
+    private float expAddedThisLevel;
+    
+    private int updateTicker = 0;
+
+    public AbilityData() {
+        learnedSkills = new BitSet(32);
+        skillExps = new float[32];
+
+        setTick(true);
+        setNBTStorage();
+        setClientNeedSync();
+    }
+    
+    /**
+     * Server only. Changes player's category.
+     * @param c The category. If null, sets player to no category.
+     */
+    public void setCategory(Category c) {
+        checkSide(Side.SERVER);
+
+        int id = c == null ? -1 : c.getCategoryID();
+        if(id != catID) {
+            catID = id;
+
+            // Resets the level
+            if(catID != -1 && level == 0) {
+                level = 1;
+            }
+            if(catID == -1 && level != 0) {
+                level = 0;
+            }
+
+            for(int i = 0; i < skillExps.length; ++i) {
+                skillExps[i] = 0.0f;
+            }
+            learnedSkills.set(0, learnedSkills.size(), false);
+
+            sync();
+
+            informCategoryChange();
+            sendMessage(MSG_CAT_CHANGE);
+        }
     }
 
+    /**
+     * @return The player's current category. Never null.
+     * @throws IllegalStateException if player currently doesn't have category
+     */
     public Category getCategory() {
-        if (catID < 0) throw new IllegalStateException("Player has no category");
+        Preconditions.checkState(catID != -1);
         return CategoryManager.INSTANCE.getCategory(catID);
     }
 
@@ -78,63 +103,127 @@ public class AbilityData {
         return hasCategory() ? getCategory() : null;
     }
 
-    public boolean hasCategory() { return catID >= 0; }
+    /**
+     * @return Whether the player has ability category (learned skill)
+     */
+    public boolean hasCategory() {
+        return catID >= 0;
+    }
 
-    // ---- Level ----
+    /**
+     * @return Player's current level
+     */
+    public int getLevel() {
+        return level;
+    }
 
-    public int getLevel() { return level; }
+    /**
+     * Server only. Sets player's current level.
+     * @param lv The new level, currently must be in [1, 5]
+     * @throws IllegalStateException if in client
+     */
+    public void setLevel(int lv) {
+        checkSide(Side.SERVER);
+        checkLearned();
 
-    public void setLevel(PlayerEntity player, int lv) {
-        if (level != lv) {
+        if(level != lv) {
+            if(level<lv){
+                MinecraftForge.EVENT_BUS.post(new AnalyticLevelUpEvent(getEntity()));
+            }
             level = lv;
             expAddedThisLevel = 0;
-            ACEvents.post(new LevelChangeEvent(player));
+            MinecraftForge.EVENT_BUS.post(new LevelChangeEvent(getEntity()));
+            sync();
         }
     }
 
+    /**
+     * For DEBUG/Command only: max out current level.
+     */
     public void maxOutLevelProgress() {
         expAddedThisLevel = 100;
+        sync();
     }
-
-    // ---- Skills ----
-
+    
+    /**
+     * Get all the learned skills.
+     */
     public List<Skill> getLearnedSkillList() {
         return getSkillListFiltered(this::isSkillLearned);
     }
-
+    
+    /**
+     * Get all the learned and controllable skills.
+     */
     public List<Skill> getControllableSkillList() {
-        return getSkillListFiltered(s -> s.canControl() && isSkillLearned(s));
+        return getSkillListFiltered(s -> (s.canControl() && isSkillLearned(s)));
+    }
+    
+    /**
+     * Server only. Learn the specified skill.
+     */
+    public void learnSkill(Skill s) {
+        checkSide(Side.SERVER);
+        checkSkill(s);
+
+        setSkillLearnState(s, true);
     }
 
-    public void learnSkill(PlayerEntity player, Skill s) {
+    /**
+     * Server only. Set a skill's learning state.
+     */
+    public void setSkillLearnState(Skill s, boolean value) {
+        checkSide(Side.SERVER);
         checkSkill(s);
-        setSkillLearnState(player, s, true);
-    }
 
-    public void setSkillLearnState(PlayerEntity player, Skill s, boolean value) {
-        checkSkill(s);
         int id = s.getID();
         boolean prevState = learnedSkills.get(id);
+
         learnedSkills.set(id, value);
+
         if (!prevState && value) {
-            ACEvents.post(new SkillLearnEvent(player, s));
+            fireSkillLearn(s);
+            sendToLocal(MSG_SKILL_LEARNED, s);
+        }
+
+        sync();
+    }
+
+    @Listener(channel=MSG_SKILL_LEARNED, side=Side.CLIENT)
+    private void fireSkillLearn(Skill s) {
+        MinecraftForge.EVENT_BUS.post(new SkillLearnEvent(getEntity(), s));
+    }
+
+    /**
+     * Gets exp of a skill. If skill isn't in player's category return 0.
+     */
+    public float getSkillExp(Skill skill) {
+        if (!checkSkillSoft(skill)) {
+            return 0.0f;
+        } else {
+            return skill.expCustomized ? skill.getSkillExp(this) : this.skillExps[skill.getID()];
         }
     }
 
-    public float getSkillExp(Skill skill) {
-        if (!checkSkillSoft(skill)) return 0.0f;
-        return skill.expCustomized ? skill.getSkillExp(this) : skillExps[skill.getID()];
-    }
+    /**
+     * Adds exp to specified skill. Muted in client.
+     */
+    public void addSkillExp(Skill skill, float amt) {
+        if (checkSideSoft(Side.SERVER)) {
+            checkSide(Side.SERVER);
+            checkSkill(skill);
 
-    public void addSkillExp(PlayerEntity player, Skill skill, float amt) {
-        checkSkill(skill);
-        learnSkill(player, skill);
-        int id = skill.getID();
-        float added = Math.min(1.0f - skillExps[id], amt);
-        skillExps[id] += added;
-        addLevelProgress(player, amt);
-        ACEvents.post(new SkillExpChangedEvent(player, skill));
-        scheduleUpdate(25);
+            learnSkill(skill);
+
+            int id = skill.getID();
+            float added = Math.min(1.0f - skillExps[id], amt);
+            skillExps[skill.getID()] += added;
+            addLevelProgress(amt);
+
+            MinecraftForge.EVENT_BUS.post(new SkillExpChangedEvent(getEntity(), skill));
+            MinecraftForge.EVENT_BUS.post(new SkillExpAddedEvent(getEntity(), skill, amt));
+            scheduleUpdate(25);
+        }
     }
 
     public float getLevelProgress() {
@@ -143,86 +232,115 @@ public class AbilityData {
     }
 
     public boolean canLevelUp() {
-        return getLevel() < 5 && getLevelProgress() >= 1.0f;
+        return getLevel() < 5 && getLevelProgress() == 1;
     }
-
+    
+    /**
+     * Brutely set the skill exp. This should only used by commands.
+     */
     public void setSkillExp(Skill skill, float exp) {
+        checkSide(Side.SERVER);
         checkSkill(skill);
         if (isSkillLearned(skill)) {
             skillExps[skill.getID()] = exp;
+            if(!isClient()) {
+                MinecraftForge.EVENT_BUS.post(new SkillExpChangedEvent(getEntity(), skill));
+                scheduleUpdate(25);
+            }
         }
     }
 
+    /**
+     * Server only. Learn all the skills.
+     */
     public void learnAllSkills() {
-        if (hasCategory())
+        checkSide(Side.SERVER);
+
+        if(hasCategory()) {
             learnedSkills.set(0, getCategory().getSkillCount(), true);
+            sync();
+        }
     }
 
+    /**
+     * Check whether a skill is learned.
+     */
     public boolean isSkillLearned(Skill s) {
         return checkSkillSoft(s) && learnedSkills.get(s.getID());
     }
 
-    // ---- NBT ----
-
-    public NbtCompound toNbt() {
-        NbtCompound tag = new NbtCompound();
-        tag.putInt("catID", catID);
-        tag.putInt("level", level);
-        tag.putFloat("expAdded", expAddedThisLevel);
-        // BitSet
-        byte[] bits = learnedSkills.toByteArray();
-        tag.putByteArray("learnedSkills", bits);
-        // Skill exps
-        tag.putInt("expLen", skillExps.length);
-        for (int i = 0; i < skillExps.length; i++)
-            tag.putFloat("exp_" + i, skillExps[i]);
-        return tag;
+    private List<Skill> getSkillListFiltered(Predicate<Skill> predicate) {
+        if (!hasCategory()) {
+            return Collections.emptyList();
+        } else {
+            return getCategory().getSkillList()
+                    .stream()
+                    .filter(predicate)
+                    .collect(Collectors.toList());
+        }
     }
-
-    public static AbilityData fromNbt(NbtCompound tag) {
-        AbilityData data = new AbilityData();
-        data.catID = tag.getInt("catID");
-        data.level = tag.getInt("level");
-        data.expAddedThisLevel = tag.getFloat("expAdded");
-        data.learnedSkills = BitSet.valueOf(tag.getByteArray("learnedSkills"));
-        int expLen = tag.contains("expLen") ? tag.getInt("expLen") : 32;
-        data.skillExps = new float[Math.max(32, expLen)];
-        for (int i = 0; i < expLen; i++)
-            data.skillExps[i] = tag.getFloat("exp_" + i);
-        return data;
-    }
-
-    // ---- Internals ----
-
+    
     private void scheduleUpdate(int ticks) {
-        if (updateTicker == 0) updateTicker = ticks;
-        else if (updateTicker != 1) updateTicker -= 1;
+        if(updateTicker == 0)
+            updateTicker = ticks;
+        else if(updateTicker != 1)
+            updateTicker -= 1;
     }
 
     private void checkSkill(Skill s) {
-        if (!checkSkillSoft(s))
-            throw new IllegalStateException("Skill " + s + " not in category #" + catID);
+        Preconditions.checkState(checkSkillSoft(s), "Skill " + s + " not in category #" + catID);
+    }
+
+    private float getLevelTotalExp() {
+        if (hasCategory()) {
+            List<Skill> testSkills = getCategory().getSkillList()
+                    .stream()
+                    .filter(skill -> skill.canControl() && skill.getLevel() == getLevel())
+                    .collect(Collectors.toList());
+            return testSkills.size();
+        }
+
+        return 0;
     }
 
     private boolean checkSkillSoft(Skill s) {
         return s.getCategory().getCategoryID() == catID;
     }
 
-    private List<Skill> getSkillListFiltered(Predicate<Skill> predicate) {
-        if (!hasCategory()) return Collections.emptyList();
-        return getCategory().getSkillList().stream().filter(predicate).collect(Collectors.toList());
-    }
-
-    private float getLevelTotalExp() {
-        if (!hasCategory()) return 0;
-        return getCategory().getSkillList().stream()
-                .filter(s -> s.canControl() && s.getLevel() == getLevel())
-                .count();
-    }
-
-    private void addLevelProgress(PlayerEntity player, float consumedExp) {
-        float mul0 = hasCategory() ? getCategory().getProgIncrRate() : 1.0f;
-        float mul1 = 1.0f; // TODO: read from config
+    private void addLevelProgress(float consumedExp) {
+        float mul0 = getCategory().getProgIncrRate();
+        float mul1 = (float) ACConfig.instance().getDouble("ac.ability.data.prog_incr_rate");
         expAddedThisLevel += consumedExp * mul0 * mul1;
     }
+
+    private void checkLearned() {
+        Preconditions.checkState(hasCategory(), "Player doesn't have category");
+    }
+
+    @Listener(channel=MSG_CAT_CHANGE, side={Side.CLIENT,Side.SERVER})
+    private void informCategoryChange() {
+        MinecraftForge.EVENT_BUS.post(new CategoryChangeEvent(getEntity()));
+    }
+
+    @Override
+    public void tick() {
+        if(!isClient()) {
+            if(updateTicker > 0) {
+                if(--updateTicker == 0) {
+                    sync();
+                }
+            }
+        }
+    }
+
+    @Override
+    public void fromNBT(NbtCompound tag) {
+        NBTS11n.read(tag, this);
+    }
+
+    @Override
+    public void toNBT(NbtCompound tag) {
+        NBTS11n.write(tag, this);
+    }
+
 }

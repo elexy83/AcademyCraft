@@ -1,32 +1,41 @@
 package cn.academy.ability.develop.condition;
 
 import cn.academy.ability.Skill;
-import cn.academy.ability.develop.IDeveloper;
 import cn.academy.datapart.AbilityData;
-import net.minecraft.text.Text;
+import cn.academy.ability.develop.IDeveloper;
+import net.minecraft.util.Identifier;
 
-/** Dev condition: a parent skill must be learned and have the required experience. */
+/**
+ * @author WeAthFolD
+ */
 public class DevConditionDep implements IDevCondition {
-
-    private final Skill parent;
-    private final float requiredExp;
-
-    public DevConditionDep(Skill parent, float requiredExp) {
-        this.parent = parent;
-        this.requiredExp = requiredExp;
+    
+    public final Skill dependency;
+    public final float requiredExp;
+    
+    public DevConditionDep(Skill _dep) {
+        this(_dep, 0.0f);
+    }
+    
+    public DevConditionDep(Skill _dep, float _requiredExp) {
+        dependency = _dep;
+        requiredExp = _requiredExp;
     }
 
     @Override
-    public boolean accepts(AbilityData data, IDeveloper dev, Skill skill) {
-        if (!data.isSkillLearned(parent)) return false;
-        return requiredExp <= 0 || data.getSkillExp(parent) >= requiredExp;
+    public boolean accepts(AbilityData data, IDeveloper developer, Skill skill) {
+        return data.isSkillLearned(dependency) &&
+                data.getSkillExp(dependency) >= requiredExp;
     }
 
     @Override
-    public Text getDescription() {
-        return Text.translatable("ac.dev.cond.dep", parent.getDisplayName(), requiredExp);
+    public Identifier getIcon() {
+        return dependency.getHintIcon();
     }
 
-    public Skill getParent()       { return parent; }
-    public float getRequiredExp()  { return requiredExp; }
+    @Override
+    public String getHintText() {
+        return dependency.getDisplayName() + String.format(": %.0f%%", requiredExp * 100);
+    }
+
 }

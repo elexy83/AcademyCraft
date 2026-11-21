@@ -1,24 +1,20 @@
 package cn.academy.event.ability;
 
 import cn.academy.ability.Skill;
-import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.EventFactory;
 import net.minecraft.entity.player.PlayerEntity;
 
-public class SkillExpChangedEvent {
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class,
-            callbacks -> event -> { for (Callback c : callbacks) c.onExpChanged(event); });
-
-    public final PlayerEntity player;
+/**
+ * Fired in SERVER only, when the specified skill's exp is being ADDED.
+ * When change category or sth else the event won't get fired.
+ * @author WeAthFolD
+ */
+public class SkillExpChangedEvent extends AbilityEvent {
+    
     public final Skill skill;
 
-    public SkillExpChangedEvent(PlayerEntity player, Skill skill) {
-        this.player = player;
-        this.skill = skill;
+    public SkillExpChangedEvent(PlayerEntity _player, Skill _skill) {
+        super(_player);
+        skill = _skill;
     }
 
-    public void dispatch() { EVENT.invoker().onExpChanged(this); }
-
-    @FunctionalInterface
-    public interface Callback { void onExpChanged(SkillExpChangedEvent event); }
 }

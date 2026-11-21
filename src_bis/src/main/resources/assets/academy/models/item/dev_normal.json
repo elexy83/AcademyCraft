@@ -1,1 +1,6 @@
-{"parent": "academy:block/dev_normal"}
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "academy:blocks/dev_normal"
+  }
+}

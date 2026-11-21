@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/phase_gen"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/phase_gen"
+    }
+  }
+}

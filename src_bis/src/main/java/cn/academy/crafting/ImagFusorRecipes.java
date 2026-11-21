@@ -1,47 +1,87 @@
 package cn.academy.crafting;
 
+import cn.academy.item.ItemMeta;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.s11n.network.NetworkS11n.ContextException;
+import cn.lambdalib2.s11n.network.NetworkS11n.NetS11nAdaptor;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Recipe registry for the Imaginary Fusor machine. */
+/**
+ * Recipe holder of ImagFusor.
+ * @author WeAthFolD
+ */
 public class ImagFusorRecipes {
 
-    public static final ImagFusorRecipes INSTANCE = new ImagFusorRecipes();
+    public static ImagFusorRecipes INSTANCE = new ImagFusorRecipes();
 
-    public static class IFRecipe {
-        public final ItemStack consumeType;
-        public final int       consumeLiquid;
-        public final ItemStack output;
-
-        public IFRecipe(ItemStack consumeType, int consumeLiquid, ItemStack output) {
-            this.consumeType   = consumeType;
-            this.consumeLiquid = consumeLiquid;
-            this.output        = output;
-        }
-
-        public boolean matches(ItemStack input) {
-            return !input.isEmpty() && consumeType.getItem() == input.getItem();
-        }
-    }
-
-    private final List<IFRecipe> recipes = new ArrayList<>();
-
-    private ImagFusorRecipes() {}
+    private List<IFRecipe> recipeList = new ArrayList<>();
 
     public void addRecipe(ItemStack consume, int liquid, ItemStack output) {
-        for (IFRecipe r : recipes)
-            if (r.matches(consume))
-                throw new IllegalArgumentException("Duplicate ImagFusor recipe for " + consume.getItem());
-        recipes.add(new IFRecipe(consume, liquid, output));
+        addRecipe(new IFRecipe(consume, liquid, output));
+    }
+
+    public void addRecipe(IFRecipe recipe) {
+        for(IFRecipe r : recipeList) {
+            if(r.matches(recipe.consumeType)) {
+                throw new RuntimeException("Can't register multiple recipes for same item " + recipe.consumeType.getItem() +
+                        "(#" + ItemMeta.get(recipe.consumeType) + ")!!");
+            }
+        }
+
+        recipeList.add(recipe);
+        recipe.id = recipeList.size() - 1;
     }
 
     public IFRecipe getRecipe(ItemStack input) {
-        for (IFRecipe r : recipes)
-            if (r.matches(input)) return r;
+        for(IFRecipe r : recipeList) {
+            if(r.matches(input))
+                return r;
+        }
         return null;
     }
 
-    public List<IFRecipe> getAllRecipes() { return recipes; }
+    public List<IFRecipe> getAllRecipe() {
+        return recipeList;
+    }
+
+    public static class IFRecipe {
+
+        int id;
+        public final ItemStack consumeType;
+        public final int consumeLiquid;
+        public final ItemStack output;
+
+        public IFRecipe(ItemStack stack, int liq, ItemStack _output) {
+            consumeType = stack;
+            consumeLiquid = liq;
+            output = _output;
+        }
+
+        public boolean matches(ItemStack input) {
+            return consumeType.getItem() == input.getItem() && ItemMeta.get(consumeType) == ItemMeta.get(input);
+        }
+
+        public int getID() {
+            return id;
+        }
+
+    }
+
+    static {
+        NetworkS11n.addDirect(IFRecipe.class, new NetS11nAdaptor<IFRecipe>() {
+            @Override
+            public void write(ByteBuf buf, IFRecipe obj) {
+                buf.writeInt(obj.id);
+            }
+            @Override
+            public IFRecipe read(ByteBuf buf) throws ContextException {
+                return INSTANCE.recipeList.get(buf.readInt());
+            }
+        });
+    }
+
 }

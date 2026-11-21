@@ -1,63 +1,98 @@
 package cn.academy.energy.api;
 
-import cn.academy.energy.api.block.ImagEnergyItem;
-import cn.academy.util.ItemNbtHelper;
+import cn.academy.energy.api.item.ImagEnergyItem;
+import cn.academy.support.EnergyItemHelper.EnergyItemManager;
+import cn.lambdalib2.util.StackUtils;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
 
 /**
- * Literal port of IFItemManager (original was EnergyItemManager implementation).
+ * @author WeathFolD
  */
-public final class IFItemManager {
+public final class IFItemManager implements EnergyItemManager {
 
-    public static final IFItemManager instance = new IFItemManager();
+    public static IFItemManager instance = new IFItemManager();
 
-    private IFItemManager() {}
+    private IFItemManager() {
+    }
 
+    @Override
     public double getEnergy(ItemStack stack) {
-        if (!isSupported(stack)) return 0;
-        NbtCompound tag = ItemNbtHelper.getOrNull(stack);
-        return tag != null ? tag.getDouble("energy") : 0;
+        ImagEnergyItem item = (ImagEnergyItem) stack.getItem();
+        return StackUtils.loadTag(stack).getDouble("energy");
     }
 
     public double getMaxEnergy(ItemStack stack) {
-        return ((ImagEnergyItem) stack.getItem()).getMaxEnergy();
+        ImagEnergyItem item = (ImagEnergyItem) stack.getItem();
+        return item.getMaxEnergy();
     }
 
+    @Override
     public void setEnergy(ItemStack stack, double amt) {
         ImagEnergyItem item = (ImagEnergyItem) stack.getItem();
-        amt = Math.max(0, Math.min(item.getMaxEnergy(), amt));
-        NbtCompound tag = ItemNbtHelper.getOrCreate(stack);
+        amt = Math.min(item.getMaxEnergy(), amt);
+        // (1.12 wrote into the stack's own tag; the port's loadTag returns a copy)
+        net.minecraft.nbt.NbtCompound tag = StackUtils.loadTag(stack);
         tag.putDouble("energy", amt);
-        ItemNbtHelper.set(stack, tag);
+        StackUtils.saveTag(stack, tag);
+
+        int approxDamage = (int) Math.round((1 - amt / getMaxEnergy(stack)) * stack.getMaxDamage());
+        // setItemDamage: the durability bar (energy items are damageable)
+        if (stack.isDamageable())
+            stack.setDamage(approxDamage);
     }
 
-    /** @return How much energy was successfully pushed into the stack. */
-    public double push(ItemStack stack, double amt, boolean ignoreBandwidth) {
+    /**
+     * @return How much energy NOT transfered into stack
+     */
+    public double charge(ItemStack stack, double amt) {
+        return charge(stack, amt, false);
+    }
+
+    /**
+     * @param stack
+     * @param amt Energy trying to charge into stack, can be negative
+     * @param ignoreBandwidth
+     * @return How much energy NOT transfered into stack
+     */
+    @Override
+    public double charge(ItemStack stack, double amt, boolean ignoreBandwidth) {
         ImagEnergyItem item = (ImagEnergyItem) stack.getItem();
+        double lim = ignoreBandwidth ? Double.MAX_VALUE : item.getBandwidth();
         double cur = getEnergy(stack);
-        double max = item.getMaxEnergy();
-        double limit = ignoreBandwidth ? Double.MAX_VALUE : item.getBandwidth();
-        
-        double canAccept = max - cur;
-        double push = Math.min(amt, Math.min(canAccept, limit));
-        
-        setEnergy(stack, cur + push);
-        return push;
+        double spare = 0.0;
+        if (amt + cur > item.getMaxEnergy()) {
+            spare = cur + amt - item.getMaxEnergy();
+            amt = item.getMaxEnergy() - cur;
+        }
+
+        double namt = Math.signum(amt) * Math.min(Math.abs(amt), lim);
+        spare += amt - namt;
+
+        setEnergy(stack, cur + namt);
+        return spare;
     }
 
+    public String getDescription(ItemStack stack) {
+        return String.format("%.0f/%.0f IF", getEnergy(stack), getMaxEnergy(stack));
+    }
+
+    @Override
+    public boolean isSupported(ItemStack stack) {
+        return stack.getItem() instanceof ImagEnergyItem;
+    }
+
+    @Override
     public double pull(ItemStack stack, double amt, boolean ignoreBandwidth) {
         ImagEnergyItem item = (ImagEnergyItem) stack.getItem();
+
         double cur = getEnergy(stack);
-        double limit = ignoreBandwidth ? Double.MAX_VALUE : item.getBandwidth();
-        
-        double pull = Math.min(amt, Math.min(cur, limit));
-        
-        setEnergy(stack, cur - pull);
-        return pull;
+        double give = Math.min(amt, cur);
+        if (!ignoreBandwidth) {
+            give = Math.min(give, item.getBandwidth());
+        }
+        setEnergy(stack, cur - give);
+
+        return give;
     }
 
-    public boolean isSupported(ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof ImagEnergyItem;
-    }
 }

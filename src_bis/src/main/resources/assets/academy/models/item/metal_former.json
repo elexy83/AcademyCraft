@@ -1,1 +1,3 @@
-{"parent": "academy:block/metal_former"}
+{
+  "parent": "academy:block/metal_former_inventory"
+}

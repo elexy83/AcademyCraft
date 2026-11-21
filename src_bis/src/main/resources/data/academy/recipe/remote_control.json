@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " C ",
+    "BMB",
+    " P "
+  ],
+  "key": {
+    "C": {
+      "item": "academy:crystal_low"
+    },
+    "B": {
+      "item": "minecraft:stone_button"
+    },
+    "M": {
+      "item": "academy:brain_component"
+    },
+    "P": {
+      "item": "academy:reinforced_iron_plate"
+    }
+  },
+  "result": {
+    "id": "academy:remote_control",
+    "count": 1
+  }
+}

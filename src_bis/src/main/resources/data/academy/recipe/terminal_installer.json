@@ -1,10 +1,33 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["WCW", "CIC", "WCW"],
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "CDC",
+    "EFE"
+  ],
   "key": {
-    "W": {"item": "academy:wafer"},
-    "C": {"item": "academy:crystal_normal"},
-    "I": {"item": "academy:info_component"}
+    "A": {
+      "item": "academy:data_chip"
+    },
+    "B": {
+      "item": "minecraft:glass_pane"
+    },
+    "C": {
+      "tag": "c:plates/iron"
+    },
+    "D": {
+      "item": "academy:brain_component"
+    },
+    "E": {
+      "item": "academy:info_component"
+    },
+    "F": {
+      "item": "minecraft:redstone_block"
+    }
   },
-  "result": {"id": "academy:terminal_installer", "count": 1}
+  "result": {
+    "id": "academy:terminal_installer",
+    "count": 1
+  }
 }

@@ -1,0 +1,19 @@
+{
+  "parent": "academy:ac_node",
+  "display": {
+    "icon": {
+      "id": "academy:mat_core"
+    },
+    "title": {
+      "translate": "advancements.general.ac_matrix"
+    },
+    "description": {
+      "translate": "advancements.general.ac_matrix.desc"
+    }
+  },
+  "criteria": {
+    "ac_matrix": {
+      "trigger": "academy:ac_matrix"
+    }
+  }
+}

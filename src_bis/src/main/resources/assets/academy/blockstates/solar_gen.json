@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/solar_gen"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/solar_gen"
+    }
+  }
+}

@@ -1,20 +1,33 @@
 package cn.academy.item;
 
-import cn.academy.util.ItemNbtHelper;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
+
+import java.util.function.Consumer;
 
 /**
- * Matrix Core item — determines Matrix tier.
- * Meta 0 = Basic, 1 = Standard, 2 = Advanced.
- * Port: stored in CUSTOM_DATA component "tier".
+ * @author WeAthFolD
+ * <p>
+ * 1.21: the level is the 1.12 metadata ({@link ItemMeta}).
  */
-public class ItemMatrixCore extends Item {
-    public ItemMatrixCore() { super(new Item.Settings()); }
+public class ItemMatrixCore extends Item implements ISubItems {
 
-    public int getTier(ItemStack stack) {
-        NbtCompound tag = ItemNbtHelper.getOrNull(stack);
-        return tag != null ? tag.getInt("tier") : 0;
+    int LEVELS = 3;
+
+    public ItemMatrixCore() {
+        // setHasSubtypes(true)
+        super(new Item.Settings());
     }
+
+    @Override
+    public String getTranslationKey(ItemStack stack) {
+        return super.getTranslationKey(stack) + "_" + ItemMeta.get(stack);
+    }
+
+    @Override
+    public void getSubItems(Consumer<ItemStack> items) {
+        for(int i = 0; i < LEVELS; ++i)
+            items.accept(ItemMeta.stack(this, 1, i));
+    }
+
 }

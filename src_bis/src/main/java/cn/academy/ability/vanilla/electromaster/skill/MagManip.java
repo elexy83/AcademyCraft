@@ -1,144 +1,274 @@
 package cn.academy.ability.vanilla.electromaster.skill;
 
-import cn.academy.ability.AbilityContext;
 import cn.academy.ability.Skill;
+import cn.academy.ability.context.ClientContext;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.context.Context;
+import cn.academy.ability.context.RegClientContext;
 import cn.academy.ability.vanilla.electromaster.CatElectromaster;
-import cn.academy.datapart.AbilityData;
-import cn.academy.datapart.CPData;
-import cn.academy.datapart.CooldownData;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.academy.client.sound.ACSounds;
+import cn.academy.client.sound.FollowEntitySound;
+import cn.academy.entity.MagManipEntityBlock;
+import cn.lambdalib2.multiblock.BlockMulti;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.util.*;
+import net.minecraft.block.Block;
+import net.minecraft.block.DoorBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.BlockItem;
+import net.minecraft.block.Blocks;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
+import cn.lambdalib2.util.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
+import cn.lambdalib2.util.Side;
+import static cn.lambdalib2.util.VecUtils.*;
 
-import java.util.List;
 
 /**
- * Magnetic Manipulation — Electromaster level 3.
- * Picks up a nearby metal block (from hand or world) then hurls it at a look target.
- *
- * Port of MagManip.java (Forge 1.12.2).
- * Simplified: MagManipEntityBlock (floating block entity) not yet ported;
- *   AoE damage computed directly at impact point instead of via entity physics.
- *
- * Original behaviour:
- *   - s_madeAlive: consume held metal block OR pick up raycasted metal block,
- *     spawn MagManipEntityBlock that floats 2 m in front of player.
- *   - s_tick: keep entity updated to player look direction.
- *   - s_perform (keyup): launch entity toward look target, deal damage on impact.
+ * Author: WeAthFold
+ * Edited by Paindar at 2018.11.24:
+ *   Rewrite it with Java.
  */
-public class MagManip extends Skill {
-
-    public static final MagManip INSTANCE = new MagManip();
-
-    public MagManip() { super("mag_manip", 3); }
-
-    @Environment(EnvType.CLIENT)
-    @Override
-    public void activate(ClientRuntime rt, int keyID) {
-        activateSingleKey(rt, keyID, p -> new MagManipContext(p, this));
+public class MagManip extends Skill
+{
+    public static MagManip INSTANCE = new MagManip();
+    public MagManip()
+    {
+        super("mag_manip", 2);
     }
 
-    public static class MagManipContext extends Context<MagManip> {
+    @Override
+    public void activate(ClientRuntime rt, int keyid)
+    {
+        activateSingleKey2(rt, keyid, MagManipContext::new);
+    }
 
-        private static final String MSG_PERFORM = "perform";
+    public static boolean accepts(PlayerEntity player, Block block)
+    {
+        if(block instanceof BlockMulti)
+            return false;
+        else if (block instanceof DoorBlock)
+            return false;
+        else
+            return CatElectromaster.isMetalBlock(block);
+    }
 
-        private boolean hasTarget = false;
-
-        public MagManipContext(PlayerEntity p, MagManip s) { super(p, s); }
-
-        @Override
-        protected void initListeners() {
-            listen(MSG_MADEALIVE, args -> { if (!isRemote()) s_madeAlive(); });
-            listen(MSG_KEYUP,     args -> { if (isRemote())  sendToServer(MSG_PERFORM); });
-            listen(MSG_KEYABORT,  args -> { if (isRemote())  terminate(); });
-            listen(MSG_PERFORM,   args -> { if (!isRemote()) s_perform(); });
+    public static class MagManipContext extends Context
+    {
+        public MagManipContext(PlayerEntity _player)
+        {
+            super(_player, MagManip.INSTANCE);
         }
 
-        private void s_madeAlive() {
-            float exp = AbilityData.get(player).getSkillExp(skill);
+        enum State
+        {
+            StateMoving, StateCharging
+        }
 
-            // Try held metal block in main hand
-            ItemStack held = player.getMainHandStack();
-            if (!held.isEmpty() && held.getItem() instanceof BlockItem bi
-                    && CatElectromaster.isMetalBlock(bi.getBlock())) {
-                if (!player.getAbilities().creativeMode) held.decrement(1);
-                hasTarget = true;
-                CPData.get(player).perform(lerp(35, 20, exp), 0);
-                return;
+        final static String MSG_PERFORM = "perform";
+
+        final static String MSG_SYNC_ENTITY_REQ = "req_sync_ent";
+        final static String MSG_SYNC_ENTITY_RSP = "rsp_sync_ent";
+
+
+        private float consumption = MathUtils.lerpf(140, 270, ctx.getSkillExp());
+        private float overload = MathUtils.lerpf(35, 20, ctx.getSkillExp());
+        private int cooldown = (int) MathUtils.lerpf(60, 40, ctx.getSkillExp());
+        private float damage = MathUtils.lerpf(8, 15, ctx.getSkillExp());
+        private float speed = MathUtils.lerpf(0.5f, 1.0f, ctx.getSkillExp());
+
+        public State state = State.StateMoving;
+        MagManipEntityBlock entity = null;
+        boolean performed = false;
+
+        int _entityId = -1;
+
+        @Listener(channel = MSG_KEYUP, side = Side.CLIENT)
+        public void l_keyUp()
+        {
+            sendToServer(MSG_PERFORM);
+        }
+
+        @Listener(channel = MSG_KEYABORT, side = Side.CLIENT)
+        public void l_keyAbort()
+        {
+            terminate();
+        }
+
+        @Listener(channel = MSG_MADEALIVE, side = Side.SERVER)
+        public void s_makeAlive()
+        {
+            ItemStack stack = player.getMainHandStack();
+            Block heldBlock = Block.getBlockFromItem(stack.getItem());
+            if( heldBlock != Blocks.AIR && MagManip.accepts(player, heldBlock))
+            {
+                if (!player.getAbilities().creativeMode)
+                {
+                    stack.setCount(stack.getCount() - 1);
+                }
+                entity = new MagManipEntityBlock(player, 10);
+                entity.setBlock(heldBlock);
+                Vec3d hPos = entityHeadPos(player);
+                entity.setPosition(hPos.x, hPos.y, hPos.z);
+                world().spawnEntity(entity);
+                updateMoveTo();
+            }
+            else
+            {
+                RayTraceResult trace = Raytrace.traceLiving(player, 10, EntitySelectors.nothing(), (world, x, y, z, block1) -> accepts(player, block1));
+                if (trace != null && trace.typeOfHit == RayTraceResult.Type.BLOCK)
+                {
+                    BlockPos pos = trace.getBlockPos();
+                    BlockState ibs = world().getBlockState(pos);
+                    Block block = ibs.getBlock();
+                    int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+                    if (block instanceof DoorBlock) // FIXME: Dirty hack
+                    {
+                        BlockPos bPos = new BlockPos(x, y - 1, z);
+                        if (world().getBlockState(bPos).getBlock() == Blocks.IRON_DOOR)
+                            world().setBlockState(bPos, Blocks.AIR.getDefaultState(), 3);
+                        else
+                            world().setBlockState(pos, Blocks.AIR.getDefaultState(), 3);
+                    }
+                    else
+                        world().setBlockState(pos, Blocks.AIR.getDefaultState(), 3);
+                    entity = new MagManipEntityBlock(player, 10);
+                    entity.setBlock(block);
+                    entity.setPosition((int) (x + 0.5), (int) (y + 0.5), (int) (z + 0.5));
+                    world().spawnEntity(entity);
+                    updateMoveTo();
+                }
+                else
+                    terminate();
+            }
+        }
+
+        @Listener(channel = MSG_MADEALIVE, side = Side.CLIENT)
+        private void c_madeAlive() {
+            // FIXME: If we currently sync entity in madeAlive(), the message will be ignored
+            //  because at that time client is not yet alive.
+            //  To make that work we need some kind of message queue, to save msgs from server and flushes after the context becomes alive.
+            sendToServer(MSG_SYNC_ENTITY_REQ);
+        }
+
+        @Listener(channel = MSG_SYNC_ENTITY_REQ, side = Side.SERVER)
+        private void s_onSyncEntityReq() {
+            sendToClient(MSG_SYNC_ENTITY_RSP, entity.getId());
+        }
+
+        @Listener(channel=MSG_SYNC_ENTITY_RSP, side=Side.CLIENT)
+        private void c_syncEntity(int id) {
+            _entityId = id;
+        }
+
+        @Listener(channel=MSG_TICK, side=Side.SERVER)
+        private void s_tick() {
+            updateMoveTo();
+        }
+
+        @Listener(channel=MSG_TICK, side=Side.CLIENT)
+        private void c_tick() {
+            if (entity == null) {
+                Entity e = world().getEntityById(_entityId);
+                if (e instanceof MagManipEntityBlock) {
+                    entity = ((MagManipEntityBlock) e);
+                    _entityId = 0;
+                }
             }
 
-            // Raycast for a metal block in the world (up to 10 blocks)
-            Vec3d start = player.getEyePos();
-            Vec3d end   = start.add(player.getRotationVec(1.0f).normalize().multiply(10));
-            BlockHitResult bhr = player.getWorld().raycast(new RaycastContext(
-                    start, end, RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE, player));
-            if (bhr.getType() != HitResult.Type.MISS) {
-                BlockPos bp = bhr.getBlockPos();
-                BlockState bs = player.getWorld().getBlockState(bp);
-                if (CatElectromaster.isMetalBlock(bs.getBlock())) {
-                    player.getWorld().removeBlock(bp, false);
-                    hasTarget = true;
-                    CPData.get(player).perform(lerp(35, 20, exp), 0);
-                    return;
-                }
+            if (entity != null) {
+                updateMoveTo();
+            }
+        }
+
+        @Listener(channel=MSG_PERFORM, side=Side.SERVER)
+        public void s_perform()
+        {
+            performed=true;
+            entity.actionType = MagManipEntityBlock.ActNothing;
+            entity.setPlaceFromServer(true);
+
+            double distsq = player.squaredDistanceTo(entity);
+            if(distsq < 25 && ctx.consume(overload, consumption))
+            {
+                Vec3d pos = Raytrace.getLookingPos(player, 20).getLeft();
+                Vec3d delta = subtract(pos, entity.getPos());
+                Vec3d velocity = multiply(delta.normalize(), speed);
+                setMotion(entity, velocity);
+
+                ctx.setCooldown(cooldown);
+                ctx.addSkillExp(0.005F);
+
+                sendToClient(MSG_PERFORM, entity, velocity);
             }
 
             terminate();
         }
 
-        private void s_perform() {
-            if (!hasTarget) { terminate(); return; }
-
-            float exp      = AbilityData.get(player).getSkillExp(skill);
-            float cp       = lerp(140, 270, exp);
-            float overload = lerp(35, 20, exp);
-            float damage   = lerp(8, 15, exp);
-
-            if (CPData.get(player).perform(overload, cp)) {
-                // Find impact point along look direction (up to 20 blocks)
-                Vec3d start  = player.getEyePos();
-                Vec3d end    = start.add(player.getRotationVec(1.0f).normalize().multiply(20));
-                BlockHitResult bhr = player.getWorld().raycast(new RaycastContext(
-                        start, end, RaycastContext.ShapeType.COLLIDER,
-                        RaycastContext.FluidHandling.NONE, player));
-                Vec3d impact = bhr.getType() != HitResult.Type.MISS ? bhr.getPos() : end;
-
-                // AoE impact damage around hit point (simulates block collision)
-                double hitRange = 2.5;
-                AbilityContext ctx = AbilityContext.of(player, skill);
-                Box box = new Box(
-                        impact.x - hitRange, impact.y - hitRange, impact.z - hitRange,
-                        impact.x + hitRange, impact.y + hitRange, impact.z + hitRange);
-                List<Entity> targets = player.getWorld().getOtherEntities(player, box,
-                        e -> e.isAlive() && e instanceof LivingEntity);
-                for (Entity e : targets) {
-                    double dist = impact.distanceTo(e.getPos());
-                    float factor = 1.0f - (float)(dist / (hitRange * 1.5));
-                    if (factor > 0) ctx.attack(e, damage * factor);
-                }
-
-                AbilityData.get(player).addSkillExp(player, skill, 0.005f);
-                CooldownData.of(player).set(skill, (int) lerp(60, 40, exp));
+        @Listener(channel = MSG_TERMINATED, side=Side.SERVER)
+        public void s_terminate()
+        {
+            if(!performed && entity !=null)
+            {
+                entity.actionType = MagManipEntityBlock.ActNothing;
+                entity.setPlaceFromServer(true);
             }
-            terminate();
         }
 
-        private static float lerp(float a, float b, float t) {
-            return a + (b - a) * Math.max(0, Math.min(1, t));
+        private void updateMoveTo()
+        {
+            Vec3d origin = subtract(entityHeadPos(player),  new Vec3d(0, 0.1, 0));
+            Vec3d look = player.getRotationVector();
+
+            Vec3d look2 = new Vec3d(look.x , 0, look.z)
+                    .normalize().rotateX((float) (Math.PI/2));
+            Vec3d pos = add(origin, multiply(player.getRotationVector(), 2.0));
+            entity.setMoveTo(pos.x, pos.y, pos.z);
+        }
+
+        /*
+        private def wrap(args: Any*) = args.map(_.asInstanceOf[AnyRef])
+
+  override def getConsumptionHint: Float = consumption
+         */
+    }
+
+    @RegClientContext(MagManipContext.class)
+    public static class MagManipContextC extends ClientContext
+    {
+        FollowEntitySound loopSound;
+
+        public MagManipContextC(MagManipContext par)
+        {
+            super(par);
+            loopSound = new FollowEntitySound(par.player, "em.lf_loop", SoundCategory.AMBIENT).setLoop();
+        }
+
+        @Listener(channel=MSG_MADEALIVE, side=Side.CLIENT)
+        public void c_makeAlive()
+        {
+            ACSounds.playClient(loopSound);
+        }
+
+        @Listener(channel=MSG_TERMINATED, side=Side.CLIENT)
+        public void c_terminate()
+        {
+            loopSound.stop();
+        }
+
+        @Listener(channel=MagManipContext.MSG_PERFORM, side=Side.CLIENT)
+        public void c_perform(MagManipEntityBlock entity, Vec3d velocity)
+        {
+            entity.actionType = MagManipEntityBlock.ActNothing;
+            entity.placeWhenCollide = true;
+            VecUtils.setMotion(entity, velocity);
+
+            ((MagManipContext) this.parent).entity = null;
+
+            ACSounds.playClient(player, "em.mag_manip",  SoundCategory.AMBIENT, 1.0f);
         }
     }
 }

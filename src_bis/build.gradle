@@ -11,24 +11,31 @@ base {
 }
 
 repositories {
-    // Add repositories to retrieve artifacts from in here.
-    // You should only use this when depending on other mods, not
-    // for your own module's dependencies.
     mavenCentral()
-}
-
-sourceSets {
-    main {
-        java {
-            srcDirs += 'src/client/java'
+    // JEI (the original's recipe viewer support, cn.academy.support.jei)
+    maven {
+        name = "BlameJared"
+        url = "https://maven.blamejared.com/"
+        content {
+            includeGroup "mezz.jei"
         }
     }
 }
+
+// The port mirrors the original source layout: common and client code live side by side in
+// src/main/java (like the original Forge sources). Client-only classes are only ever touched
+// from client code paths.
 
 loom {
     mods {
         "academy" {
             sourceSet sourceSets.main
+        }
+    }
+    runs {
+        server {
+            // Its own directory: a client started at the same time keeps run/
+            runDir "run/server"
         }
     }
 }
@@ -38,13 +45,30 @@ fabricApi {
 }
 
 dependencies {
-    // To change the versions see the gradle.properties file
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-
-    // Fabric API. This is technically optional, but you probably want it anyway.
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // The original mod reads its gameplay data config (academy:config/default.conf) with Typesafe Config (HOCON).
+    implementation "com.typesafe:config:1.4.3"
+    include "com.typesafe:config:1.4.3"
+
+    // JEI, optional like in the original: compiled against its API, the full mod only in the development runs
+    // (the Fabric API jar brings the common API with intermediary names, which Loom remaps)
+    modCompileOnly "mezz.jei:jei-${project.minecraft_version}-fabric-api:${project.jei_version}"
+    modLocalRuntime("mezz.jei:jei-${project.minecraft_version}-fabric:${project.jei_version}") {
+        transitive = false // the Fabric jar bundles JEI's modules
+    }
+
+    // Team Reborn Energy, the energy API of Fabric's tech mods (the original's IC2 support): optional, the energy
+    // bridges exist when it is loaded. Its Fabric Transfer API comes with Fabric API.
+    modCompileOnly("teamreborn:energy:${project.tr_energy_version}") {
+        transitive = false
+    }
+    modLocalRuntime("teamreborn:energy:${project.tr_energy_version}") {
+        transitive = false
+    }
 }
 
 processResources {
@@ -60,12 +84,19 @@ processResources {
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 21
     it.options.encoding = 'UTF-8'
+    // Needed so that NetworkMessage listeners can read parameter annotations / names reliably
+    it.options.compilerArgs << '-parameters' << '-Xmaxerrs' << '2000'
+}
+
+// Compile checks (tools/compile.ps1 passes -PacCheckOnly) write to their own directory: a game started by runClient
+// loads build/classes/java/main and must not lose classes while a check compiles (or fails).
+if (project.hasProperty('acCheckOnly')) {
+    tasks.named('compileJava', JavaCompile) {
+        destinationDirectory = layout.buildDirectory.dir('classes-check/java/main')
+    }
 }
 
 java {
-    // Loom will automatically attach sourcesJar to a RemapSourcesJar task and to the "build" task
-    // if it is present.
-    // If you remove this line, sources will not be generated.
     withSourcesJar()
 
     sourceCompatibility = JavaVersion.VERSION_21
@@ -75,20 +106,5 @@ java {
 jar {
     from("LICENSE") {
         rename { "${it}_${project.base.archivesName.get()}"}
-    }
-}
-
-// configure the maven publication
-publishing {
-    publications {
-        create("mavenJava", MavenPublication) {
-            artifactId = project.archives_base_name
-            from components.java
-        }
-    }
-
-    // See https://docs.gradle.org/current/userguide/publishing_maven.html for information on how to set up publishing.
-    repositories {
-        // Add repositories to publish to here.
     }
 }

@@ -1,58 +1,39 @@
 package cn.academy.event;
 
-import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.EventFactory;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import cn.lambdalib2.event.Cancelable;
+import cn.lambdalib2.event.Event;
 
 /**
- * Fired to test if a block can be destroyed by a skill.
- * If canceled (isCanceled() == true), the block should not be destroyed.
+ * Fire this event to determine whether a block is permissible to be destroyed
+ * depending on current world and player's permissions.
+ * Cancelled if it shouldn't be.
+ * This event is internally listened by BukkitAdapter.
+ * @author EAirPeter
  */
-public class BlockDestroyEvent {
-
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class,
-            callbacks -> event -> { for (Callback c : callbacks) c.onBlockDestroy(event); });
-
-    public interface Callback {
-        void onBlockDestroy(BlockDestroyEvent event);
-    }
+@Cancelable
+public final class BlockDestroyEvent extends Event {
 
     public final World world;
-    public final PlayerEntity player; // Can be null
+    public final PlayerEntity player;
     public final BlockPos pos;
 
-    private boolean canceled = false;
-
-    public BlockDestroyEvent(World world, PlayerEntity player, BlockPos pos) {
-        this.world = world;
-        this.player = player;
-        this.pos = pos;
+    public BlockDestroyEvent(World world_, PlayerEntity player_,
+                             BlockPos pos_)
+    {
+        world = world_;
+        player = player_;
+        pos = pos_;
     }
 
-    public BlockDestroyEvent(World world, BlockPos pos) {
-        this(world, null, pos);
+    public BlockDestroyEvent(World world_, BlockPos pos) {
+        this(world_, null, pos);
+    }
+    
+    public BlockDestroyEvent(PlayerEntity player_, BlockPos pos) {
+        this(player_.getWorld(), player_, pos);
     }
 
-    public BlockDestroyEvent(PlayerEntity player, BlockPos pos) {
-        this(player.getWorld(), player, pos);
-    }
-
-    public boolean isCanceled() {
-        return canceled;
-    }
-
-    public void setCanceled(boolean canceled) {
-        this.canceled = canceled;
-    }
-
-    /**
-     * Dispatches the event to all listeners and returns whether it was canceled.
-     * @return true if canceled, false otherwise
-     */
-    public boolean dispatch() {
-        EVENT.invoker().onBlockDestroy(this);
-        return isCanceled();
-    }
 }

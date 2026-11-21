@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "down": "academy:blocks/machine_bottom",
+    "east": "#side",
+    "front": "academy:blocks/ief_working_4",
+    "north": "#front",
+    "particle": "#side",
+    "side": "academy:blocks/machine_side",
+    "south": "#side",
+    "up": "academy:blocks/machine_top",
+    "west": "#side"
+  }
+}

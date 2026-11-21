@@ -1,150 +1,159 @@
 package cn.academy.ability.context;
 
+import cn.academy.AcademyCraft;
+import cn.academy.ability.AbilityContext;
 import cn.academy.ability.Skill;
-import cn.academy.network.NetworkManager;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.IMessageDelegate;
+import cn.lambdalib2.util.Debug;
+import cn.lambdalib2.util.SideUtils;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.world.World;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
- * Represents an active ability execution context, bound to a player.
+ * {@link Context} represents an environment that is bound to a specific player. When a context is activated
+ *  via {@link ContextManager#activate(Context)}, a connection of same context is established in server and clients
+ *  near the context, making one able to channel messages inside same context through many different sides.
+ * <p>
+ *     The logic is built upon LambdaLib's NetworkMessage, so the serialization logic is almost the same, except for
+ *  Context handles player connections and remote-side creation for you.
+ * </p>
  *
- * When activated via {@link ContextManager#activate(Context)}, a mirroring context is
- * created on the server (and nearby clients). Messages can flow between sides via
- * sendToServer/sendToClient/etc.
- *
- * Port notes (IMPORTANT - LambdaLib2 NetworkMessage is gone):
- * -----------------------------------------------------------
- * Original relied on LambdaLib2 NetworkMessage with @Listener annotation.
- * The new system uses explicit method dispatch instead:
- *
- *   1. Messages are string channels with an NBT-encoded payload.
- *   2. Each Context subclass registers its own listener methods via
- *      overriding onMessage(String channel, Object... args) OR
- *      by providing a MessageDispatcher via registerListeners().
- *   3. ContextManager serializes/deserializes the context class (by a
- *      registered string ID) and routes incoming packets to the right instance.
- *
- * Key change: @Listener annotations no longer work.
- * Instead, override onMessage() and dispatch manually, OR use the
- * helper method listen(channel, handler) inside initListeners().
- *
- * Context subclass example:
- * <pre>
- * {@code
- * public class SkillFooContext extends Context<SkillFoo> {
- *     public SkillFooContext(PlayerEntity player, SkillFoo skill) { super(player, skill); }
- *
- *     @Override protected void initListeners() {
- *         listen(MSG_KEYDOWN, (args) -> { ... }); // server-side handler
- *     }
- * }
- * }
- * </pre>
- *
- * - Minecraft.getMinecraft() → MinecraftClient.getInstance()
- * - world.isRemote → !world.isClient (reversed in Fabric/1.16+)
- * - EntityPlayer → PlayerEntity
+ * @see cn.lambdalib2.s11n.network.NetworkMessage
+ * @see ContextManager
+ * @author WeAthFolD
  */
-public abstract class Context<TSkill extends Skill> {
+public class Context<TSkill extends Skill> implements IMessageDelegate {
 
+    // Turn this on if you want to debug context message detail
     public static final boolean DEBUG_MSG = false;
 
-    // Built-in channel constants
-    public static final String MSG_TERMINATED = "i_term";
-    public static final String MSG_MADEALIVE  = "i_alive";
-    public static final String MSG_TICK       = "i_tick";
-    public static final String MSG_KEYDOWN    = "keydown";
-    public static final String MSG_KEYTICK    = "keytick";
-    public static final String MSG_KEYUP      = "keyup";
-    public static final String MSG_KEYABORT   = "keyabort";
+    public static final String
+        MSG_TERMINATED = "i_term",
+        MSG_MADEALIVE = "i_alive",
+        MSG_TICK = "i_tick";
+
+    // Key messages for single key context.
+    public static final String MSG_KEYDOWN = "keydown";
+    public static final String MSG_KEYTICK = "keytick";
+    public static final String MSG_KEYUP = "keyup";
+    public static final String MSG_KEYABORT = "keyabort";
 
     public enum Status { CONSTRUCTED, ALIVE, TERMINATED }
 
+    private final ContextManager mgr = ContextManager.instance;
+
+    // client only
+    List<ClientContext> clientContexts;
+
     public final PlayerEntity player;
     public final TSkill skill;
+    public final AbilityContext ctx;
 
     Status status = Status.CONSTRUCTED;
-    int serverID = -1;
 
-    /** Listener map: channel → handler */
-    private final java.util.Map<String, java.util.List<MessageHandler>> listeners = new java.util.HashMap<>();
+    int serverID;
 
-    public Context(PlayerEntity player, TSkill skill) {
-        this.player = player;
-        this.skill = skill;
-        initListeners();
+    /**
+     * Default ctor, must be kept for reflection creation
+     */
+    public Context(PlayerEntity _player, TSkill _skill) {
+        player = _player;
+        skill = _skill;
+
+        ctx = AbilityContext.of(_player, _skill);
+
+        if (isRemote()) {
+            constructClientContexts();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void constructClientContexts() {
+        clientContexts = new ArrayList<>();
+        for (Function<Context, ClientContext> supplier : ClientContext.clientTypes.get(getClass())) {
+            clientContexts.add(supplier.apply(this));
+        }
+    }
+
+    PlayerEntity getPlayer() {
+        return player;
+    }
+
+    // Lifetime
+
+    public Status getStatus() {
+        return status;
     }
 
     /**
-     * Override this to register message listeners via listen().
-     * Called once from the constructor.
+     * @see ContextManager#terminate(Context)
      */
-    protected void initListeners() {}
-
-    protected void listen(String channel, MessageHandler handler) {
-        listeners.computeIfAbsent(channel, k -> new java.util.ArrayList<>()).add(handler);
-    }
-
-    /** Called by ContextManager when a message arrives for this context. */
-    public final void receiveMessage(String channel, Object... args) {
-        if (DEBUG_MSG)
-            cn.academy.AcademyCraft.LOGGER.info("[CTX]{} recv: {}", getClass().getSimpleName(), channel);
-        List<MessageHandler> handlers = listeners.get(channel);
-        if (handlers != null)
-            for (MessageHandler h : handlers)
-                h.handle(args);
-    }
-
-    // ---- Messaging API ----
-
-    public void sendToServer(String channel, Object... args) {
-        ContextManager.instance.mToServer(this, channel, args);
-    }
-
-    public void sendToClient(String channel, Object... args) {
-        ContextManager.instance.mToClient(this, channel, args);
-    }
-
-    public void sendToLocal(String channel, Object... args) {
-        ContextManager.instance.mToLocal(this, channel, args);
-    }
-
-    public void sendToExceptLocal(String channel, Object... args) {
-        ContextManager.instance.mToExceptLocal(this, channel, args);
-    }
-
-    public void sendToSelf(String channel, Object... args) {
-        ContextManager.instance.mToSelf(this, channel, args);
-    }
-
-    // ---- Lifetime ----
-
-    public Status getStatus() { return status; }
-
     public void terminate() {
         ContextManager.instance.terminate(this);
     }
 
-    // ---- Helpers ----
+    //
 
-    /** @return true if this is the logical client side (world.isClient). */
-    public boolean isRemote() {
+    public final boolean isRemote() {
+        // use world.isClient
         return player.getWorld().isClient;
     }
 
-    @Environment(EnvType.CLIENT)
-    public boolean isLocal() {
-        if (!isRemote()) return false;
-        return net.minecraft.client.MinecraftClient.getInstance().player == player;
+    public final boolean isLocal() {
+        if (isRemote()) {
+            return isLocalClient_();
+        } else {
+            return false;
+        }
+    }
+    //
+
+    // Messaging
+    public double getRange() {
+        return 50.0;
     }
 
-    public double getRange() { return 50.0; }
+    public void sendToServer(String channel, Object... args) {
+        messageDebug("ToServer: " + channel);
+        mgr.mToServer(this, channel, args);
+    }
 
-    @Environment(EnvType.CLIENT)
+    public void sendToClient(String channel, Object... args) {
+        messageDebug("ToClient: " + channel);
+        mgr.mToClient(this, channel, args);
+    }
+
+    public void sendToLocal(String channel, Object... args) {
+        messageDebug("ToLocal: " + channel);
+        mgr.mToLocal(this, channel, args);
+    }
+
+    public void sendToExceptLocal(String channel, Object... args) {
+        messageDebug("ToExceptLocal: " + channel);
+        mgr.mToExceptLocal(this, channel, args);
+    }
+
+    public void sendToSelf(String channel, Object... args) {
+        messageDebug("ToSelf: " + channel);
+        mgr.mToSelf(this, channel, args);
+    }
+
+    private void messageDebug(String s) {
+        if (AcademyCraft.DEBUG_MODE && DEBUG_MSG) {
+            Debug.log("[Context]" + (isRemote() ? "[C] " : "[S] ") + getClass().getSimpleName() + ": " + s);
+        }
+    }
+
+    //
+
+    // Sugar
+
+    /** client only */
     protected ClientRuntime clientRuntime() {
         return ClientRuntime.instance();
     }
@@ -153,11 +162,25 @@ public abstract class Context<TSkill extends Skill> {
         return player.getWorld();
     }
 
-    // ---- Inner types ----
+    protected void debug(Object message) {
+        AcademyCraft.log.info("[CTX]" + message);
+    }
+    //
 
-    @FunctionalInterface
-    public interface MessageHandler {
-        void handle(Object... args);
+    // Ugly hacks
+    private boolean isLocalClient_() {
+        PlayerEntity thePlayer = SideUtils.getThePlayer();
+        return thePlayer != null && thePlayer.equals(player);
+    }
+
+    @Override
+    public final void onMessage(String channel, Object... args) {
+        messageDebug("Recv: " + channel);
+        if (isRemote()) {
+            for (ClientContext cctx : clientContexts) {
+                NetworkMessage.sendToSelf(cctx, channel, args);
+            }
+        }
     }
 
 }

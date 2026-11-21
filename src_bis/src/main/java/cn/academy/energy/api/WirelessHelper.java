@@ -1,39 +1,121 @@
 package cn.academy.energy.api;
 
-import cn.academy.energy.api.block.IWirelessGenerator;
-import cn.academy.energy.api.block.IWirelessNode;
+import cn.academy.energy.api.block.*;
+import cn.academy.energy.impl.NodeConn;
 import cn.academy.energy.impl.WiWorldData;
 import cn.academy.energy.impl.WirelessNet;
+import cn.lambdalib2.util.IBlockSelector;
+import cn.lambdalib2.util.MathUtils;
+import cn.lambdalib2.util.WorldUtils;
+import net.minecraft.block.Block;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+//import cn.lambdalib2.util.MathUtils;
+//import cn.lambdalib2.util.BlockPos;
+//import cn.lambdalib2.util.mc.IBlockSelector;
+//import cn.lambdalib2.util.mc.WorldUtils;
 
 /**
- * Utility API for the wireless energy system.
+ * All kinds of funcs about wireless system.
+ *
+ * @author WeAthFolD
  */
-public final class WirelessHelper {
-    private WirelessHelper() {}
+public class WirelessHelper {
 
-    /** @return The WirelessNet that this node belongs to, or null. */
+    //-----WirelessNetwork
+
+    public static WirelessNet getWirelessNet(IWirelessMatrix matrix) {
+        BlockEntity tile = (BlockEntity) matrix;
+        return WiWorldData.get(tile.getWorld()).getNetwork(matrix);
+    }
+
     public static WirelessNet getWirelessNet(IWirelessNode node) {
-        BlockEntity be = node.asBlockEntity();
-        if (be == null || be.getWorld() == null) return null;
-        WiWorldData data = WiWorldData.getNonCreate(be.getWorld());
-        if (data == null) return null;
-        return data.getNetworkForNode(node);
+        BlockEntity tile = (BlockEntity) node;
+        return WiWorldData.get(tile.getWorld()).getNetwork(node);
     }
 
-    /** Push energy from a generator into its connected node. */
-    public static void pushEnergy(IWirelessGenerator gen, double amount) {
-        BlockEntity be = gen.asBlockEntity();
-        if (be == null || be.getWorld() == null) return;
-        WiWorldData data = WiWorldData.get(be.getWorld());
-        data.pushGeneratorEnergy(gen, amount);
+    /**
+     * @return Whether the wireless node is linked into a WEN
+     */
+    public static boolean isNodeLinked(IWirelessNode node) {
+        return getWirelessNet(node) != null;
     }
 
-    /** Link a wireless device (generator/receiver) to a node. */
-    public static void linkDeviceToNode(cn.academy.energy.api.block.IWirelessUser device, IWirelessNode node) {
-        BlockEntity be = device.asBlockEntity();
-        if (be == null || be.getWorld() == null) return;
-        WiWorldData data = WiWorldData.get(be.getWorld());
-        data.linkDeviceToNode(device, node);
+    /**
+     * @return Whether the matrix is initialized with an SSID
+     */
+    public static boolean isMatrixActive(IWirelessMatrix matrix) {
+        return getWirelessNet(matrix) != null;
     }
+
+    /**
+     * Get a list of WirelessNet at the position within the given range.
+     */
+    public static Collection<WirelessNet> getNetInRange(World world, int x, int y, int z, double range, int max) {
+        WiWorldData data = WiWorldData.get(world);
+        return data.rangeSearch(x, y, z, range, max);
+    }
+
+    //-----Node Connection
+    public static NodeConn getNodeConn(IWirelessNode node) {
+        BlockEntity tile = (BlockEntity) node;
+        return WiWorldData.get(tile.getWorld()).getNodeConnection(node);
+    }
+
+    public static NodeConn getNodeConn(IWirelessUser gen) {
+        BlockEntity tile = (BlockEntity) gen;
+        return WiWorldData.get(tile.getWorld()).getNodeConnection(gen);
+    }
+
+    public static boolean isReceiverLinked(IWirelessReceiver rec) {
+        return getNodeConn(rec) != null;
+    }
+
+    public static boolean isGeneratorLinked(IWirelessGenerator gen) {
+        return getNodeConn(gen) != null;
+    }
+
+    private static List<BlockPos> _blockPosBuffer = new ArrayList<>();
+
+    /**
+     * Get a list of IWirelessNode that are linkable and can reach the given position.
+     *
+     * @return nodes in the area, does not guarantee any order
+     */
+    public static List<IWirelessNode> getNodesInRange(World world, BlockPos pos) {
+        double range = 20.0;
+        WorldUtils.getBlocksWithin(_blockPosBuffer, world, pos.getX(), pos.getY(), pos.getZ(), range, 100, new IBlockSelector() {
+
+            @Override
+            public boolean accepts(World world, int x2, int y2, int z2, Block block) {
+                BlockEntity te = world.getBlockEntity(new net.minecraft.util.math.BlockPos(x2, y2, z2));
+                if (te instanceof IWirelessNode) {
+                    IWirelessNode node = ((IWirelessNode) te);
+                    NodeConn conn = getNodeConn((IWirelessNode) te);
+
+                    double distSq = MathUtils.distanceSq(pos.getX(), pos.getY(), pos.getZ(), x2, y2, z2);
+                    double range = node.getRange();
+
+                    return range * range >= distSq && conn.getLoad() < conn.getCapacity();
+                } else {
+                    return false;
+                }
+            }
+
+        });
+
+        List<IWirelessNode> ret = new ArrayList<>();
+        for (BlockPos bp : _blockPosBuffer) {
+            ret.add((IWirelessNode) world.getBlockEntity(bp));
+        }
+
+        return ret;
+    }
+
 }

@@ -1,29 +1,36 @@
 package cn.academy.ability.develop.condition;
 
 import cn.academy.ability.Skill;
+import cn.academy.datapart.AbilityData;
+import cn.academy.ability.AbilityLocalization;
 import cn.academy.ability.develop.DeveloperType;
 import cn.academy.ability.develop.IDeveloper;
-import cn.academy.datapart.AbilityData;
-import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
-/** Dev condition: the developer tier must be at least the required tier. */
+/**
+ * @author WeAthFolD
+ */
 public class DevConditionDeveloperType implements IDevCondition {
-
-    private final DeveloperType required;
-
-    public DevConditionDeveloperType(DeveloperType required) {
-        this.required = required;
+    
+    final DeveloperType type;
+    
+    public DevConditionDeveloperType(DeveloperType _type) {
+        type = _type;
     }
 
     @Override
-    public boolean accepts(AbilityData data, IDeveloper dev, Skill skill) {
-        return dev.getDeveloperType().ordinal() >= required.ordinal();
+    public boolean accepts(AbilityData data, IDeveloper developer, Skill skill) {
+        return developer.getDeveloperType().ordinal() >= type.ordinal();
+    }
+    
+    @Override
+    public Identifier getIcon() {
+        return type.texture;
     }
 
     @Override
-    public Text getDescription() {
-        return Text.translatable("ac.dev.cond.type." + required.name().toLowerCase());
+    public String getHintText() {
+        return AbilityLocalization.instance.machineType(type);
     }
 
-    public DeveloperType getRequired() { return required; }
 }

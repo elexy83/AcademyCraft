@@ -1,27 +1,45 @@
 package cn.academy.entity;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.lambdalib2.util.Color;
+import cn.lambdalib2.util.Colors;
+import cn.lambdalib2.util.GameTimer;
+import cn.lambdalib2.util.entityx.EntityAdvanced;
 import net.minecraft.entity.EntityType;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.world.World;
 
 /**
- * Client-side circular ripple marker drawn at a target position (e.g. JetEngine destination).
- * Color is configurable before spawning.
- * Original: EntityRippleMark.java (Forge 1.12.2)
+ * A ripple mark on the ground (client only). Size 2x2 is given by its EntityType.
  */
-public class EntityRippleMark extends LocalEntity {
+public class EntityRippleMark extends EntityAdvanced implements cn.lambdalib2.render.mc.IRenderPass {
 
-    /** RGBA packed color, default white opaque. */
-    public int color = 0xFFFFFFFF;
-    public final long creationTimeMs = System.currentTimeMillis();
+    public final Color color = Colors.white();
+    public final double creationTime = GameTimer.getTime();
 
-    public EntityRippleMark(EntityType<?> type, World world) {
+    /**
+     * Port addition at the user's request (2026-11-13): the rings face the camera, as a target (used by Jet Engine).
+     * The original's rings were always horizontal.
+     */
+    public boolean faceViewer = false;
+
+    public EntityRippleMark(EntityType<? extends EntityRippleMark> type, World world) {
         super(type, world);
     }
 
-    /** Helper: set color from r,g,b,a components 0-255. */
-    public void setColor(int r, int g, int b, int a) {
-        color = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
+    public EntityRippleMark(World world) {
+        this(ACEntities.RIPPLE_MARK, world);
     }
+
+    @Override
+    protected void readCustomDataFromNbt(NbtCompound tag) {}
+
+    @Override
+    protected void writeCustomDataToNbt(NbtCompound tag) {}
+
+    /** Forge render pass (see IRenderPass). */
+    @Override
+    public boolean shouldRenderInPass(int pass) {
+        return pass == 1;
+    }
+
 }

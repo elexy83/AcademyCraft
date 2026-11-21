@@ -1,19 +1,20 @@
 package cn.academy.ability.develop;
 
 /**
- * Interface implemented by entities that can perform skill development
- * (portable developer item, block developers).
+ * Abstract interface for developer, used by DevelopData.
+ * A IDeveloper must be Instance-Serializable, so that progress can be displayed correctly in client.
  */
 public interface IDeveloper {
+
+    /** getType() of the original (renamed: BlockEntity#getType of 1.21). */
     DeveloperType getDeveloperType();
 
-    /** Returns the current energy stored (IF units). */
-    double getEnergy();
-    double getMaxEnergy();
-
-    /** Consume the given amount of energy. Returns true if successful. */
     boolean tryPullEnergy(double amount);
 
-    /** Called when the developer GUI is closed (override to sync item NBT, etc.). */
+    double getEnergy();
+
+    double getMaxEnergy();
+
     default void onGuiClosed() {}
+
 }

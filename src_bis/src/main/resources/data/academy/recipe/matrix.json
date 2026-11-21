@@ -1,10 +1,27 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["FDF", "DND", "FDF"],
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB",
+    "DAD"
+  ],
   "key": {
-    "F": {"item": "academy:machine_frame"},
-    "D": {"item": "academy:data_chip"},
-    "N": {"item": "academy:node_advanced"}
+    "A": {
+      "item": "academy:reso_crystal"
+    },
+    "B": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "academy:machine_frame"
+    },
+    "D": {
+      "item": "academy:data_chip"
+    }
   },
-  "result": {"id": "academy:matrix", "count": 1}
+  "result": {
+    "id": "academy:matrix",
+    "count": 1
+  }
 }

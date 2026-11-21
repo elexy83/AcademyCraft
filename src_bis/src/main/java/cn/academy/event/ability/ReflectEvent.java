@@ -1,43 +1,26 @@
 package cn.academy.event.ability;
 
-import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.EventFactory;
+import cn.academy.ability.Skill;
+import cn.lambdalib2.event.Cancelable;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 
 /**
- * Fired when an entity is attacked by a reflectable skill.
- * If handled, the event should be canceled to indicate that reflection occurred,
- * preventing normal damage.
+ * If this event is canceled, a reflection to this attack event happens.
  */
-public class ReflectEvent {
+@Cancelable
+public class ReflectEvent extends AbilityEvent {
 
-    public static final Event<Callback> EVENT = EventFactory.createArrayBacked(Callback.class,
-            callbacks -> event -> { for (Callback c : callbacks) c.onReflect(event); });
-
-    public interface Callback {
-        void onReflect(ReflectEvent event);
-    }
-
+    public final Skill skill;
     public final Entity target;
-    private boolean canceled = false;
 
-    public ReflectEvent(Entity target) {
-        this.target = target;
+    public ReflectEvent(PlayerEntity player,
+                        Skill        _skill,
+                        Entity       _target) {
+        super(player);
+
+        skill = _skill;
+        target = _target;
     }
 
-    public boolean isCanceled() {
-        return canceled;
-    }
-
-    public void setCanceled(boolean canceled) {
-        this.canceled = canceled;
-    }
-
-    /**
-     * Dispatches the event and returns true if it was canceled (handled by a reflector).
-     */
-    public boolean dispatch() {
-        EVENT.invoker().onReflect(this);
-        return isCanceled();
-    }
 }

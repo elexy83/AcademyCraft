@@ -1,0 +1,14 @@
+﻿{
+  "variants": {
+    "energy=0,connected=false": {"model": "academy:block/node_advanced_e0_off"},
+    "energy=0,connected=true": {"model": "academy:block/node_advanced_e0_on"},
+    "energy=1,connected=false": {"model": "academy:block/node_advanced_e1_off"},
+    "energy=1,connected=true": {"model": "academy:block/node_advanced_e1_on"},
+    "energy=2,connected=false": {"model": "academy:block/node_advanced_e2_off"},
+    "energy=2,connected=true": {"model": "academy:block/node_advanced_e2_on"},
+    "energy=3,connected=false": {"model": "academy:block/node_advanced_e3_off"},
+    "energy=3,connected=true": {"model": "academy:block/node_advanced_e3_on"},
+    "energy=4,connected=false": {"model": "academy:block/node_advanced_e4_off"},
+    "energy=4,connected=true": {"model": "academy:block/node_advanced_e4_on"}
+  }
+}

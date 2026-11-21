@@ -1,10 +1,27 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["FNF", "NCN", "FNF"],
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB",
+    " D "
+  ],
   "key": {
-    "F": {"item": "academy:machine_frame"},
-    "N": {"item": "academy:node_basic"},
-    "C": {"item": "academy:crystal_normal"}
+    "A": {
+      "item": "academy:crystal_normal"
+    },
+    "B": {
+      "item": "academy:calc_chip"
+    },
+    "C": {
+      "item": "academy:energy_convert_component"
+    },
+    "D": {
+      "item": "academy:node_basic"
+    }
   },
-  "result": {"id": "academy:node_standard", "count": 1}
+  "result": {
+    "id": "academy:node_standard",
+    "count": 1
+  }
 }

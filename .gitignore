@@ -84,3 +84,7 @@ imgui.ini
 .env
 
 /src_bis/gradle.properties
+
+# Secrets et fichiers de test locaux
+.env
+src_bis/sound_tests/

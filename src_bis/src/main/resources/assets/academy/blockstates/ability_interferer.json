@@ -1,1 +1,10 @@
-{"variants": {"": {"model": "academy:block/ability_interferer"}}}
+{
+  "variants": {
+    "on=true": {
+      "model": "academy:block/ability_interferer_on_true"
+    },
+    "on=false": {
+      "model": "academy:block/ability_interferer_on_false"
+    }
+  }
+}

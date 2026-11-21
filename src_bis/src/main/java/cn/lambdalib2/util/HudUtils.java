@@ -1,0 +1,212 @@
+/**
+ * Copyright (c) Lambda Innovation, 2013-2016
+ * This file is part of LambdaLib modding library.
+ * https://github.com/LambdaInnovation/LambdaLib
+ * Licensed under MIT, see project root for more information.
+ */
+package cn.lambdalib2.util;
+
+import cn.lambdalib2.render.legacy.GL11;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.util.Identifier;
+
+import java.util.List;
+
+import static cn.lambdalib2.render.legacy.GL11.*;
+
+/**
+ * Port of LambdaLib2 HudUtils (client only), on top of the {@link GL11} emulation.
+ */
+public class HudUtils {
+
+    public static double zLevel = 0;
+
+    static double stack = Double.NEGATIVE_INFINITY;
+
+    public static void pushZLevel() {
+        if (stack != Double.NEGATIVE_INFINITY)
+            throw new RuntimeException("Stack overflow");
+        stack = zLevel;
+    }
+
+    public static void popZLevel() {
+        if (stack == Double.NEGATIVE_INFINITY)
+            throw new RuntimeException("Stack underflow");
+        zLevel = stack;
+        stack = Double.NEGATIVE_INFINITY;
+    }
+
+    public static void loadTexture(Identifier res) {
+        GL11.bindTexture(res);
+    }
+
+    public static void rect(double width, double height) {
+        rect(0, 0, width, height);
+    }
+
+    public static void rect(double x, double y, double width, double height) {
+        rawRect(x, y, 0, 0, width, height, 1, 1);
+    }
+
+    public static void rect(double x, double y, double u, double v, double width, double height) {
+        rect(x, y, u, v, width, height, width, height);
+    }
+
+    public static void rect(double x, double y, double u, double v, double width, double height, double texWidth, double texHeight) {
+        int twidth = GL11.glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH),
+            theight = GL11.glGetTexLevelParameteri(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT);
+        double f = 1.0 / twidth, f1 = 1.0 / theight;
+        glEnable(GL_TEXTURE_2D);
+        glBegin(GL_QUADS);
+        addVertexWithUV(x + 0, y + height, zLevel, (u + 0) * f, (v + texHeight) * f1);
+        addVertexWithUV(x + width, y + height, zLevel, (u + texWidth) * f, (v + texHeight) * f1);
+        addVertexWithUV(x + width, y + 0, zLevel, (u + texWidth) * f, (v + 0) * f1);
+        addVertexWithUV(x + 0, y + 0, zLevel, (u + 0) * f, (v + 0) * f1);
+        glEnd();
+    }
+
+    /**
+     * Like the original, the texture state isn't changed: with GL_TEXTURE_2D disabled (e.g. ProgressBar without
+     * texture) the quad is drawn with the current color only.
+     */
+    public static void rawRect(double x, double y, double u, double v, double width, double height, double texWidth, double texHeight) {
+        glBegin(GL_QUADS);
+        addVertexWithUV(x + 0, y + height, zLevel, (u + 0), (v + texHeight));
+        addVertexWithUV(x + width, y + height, zLevel, (u + texWidth), (v + texHeight));
+        addVertexWithUV(x + width, y + 0, zLevel, (u + texWidth), (v + 0));
+        addVertexWithUV(x + 0, y + 0, zLevel, (u + 0), (v + 0));
+        glEnd();
+    }
+
+    public static void colorRect(double x, double y, double width, double height) {
+        boolean prev = GL11.glIsEnabled(GL_TEXTURE_2D);
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_QUADS);
+        glVertex3d(x + 0, y + height, zLevel);
+        glVertex3d(x + width, y + height, zLevel);
+        glVertex3d(x + width, y + 0, zLevel);
+        glVertex3d(x + 0, y + 0, zLevel);
+        glEnd();
+        if (prev) glEnable(GL_TEXTURE_2D);
+    }
+
+    public static void drawRectOutline(double x, double y, double w, double h, float lineWidth) {
+        glLineWidth(lineWidth);
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_LINE_LOOP);
+        double lw = lineWidth * 0.2;
+        x -= lw;
+        y -= lw;
+        w += 2 * lw;
+        h += 2 * lw;
+        glVertex3d(x, y, zLevel);
+        glVertex3d(x, y + h, zLevel);
+        glVertex3d(x + w, y + h, zLevel);
+        glVertex3d(x + w, y, zLevel);
+        glEnd();
+        glEnable(GL_TEXTURE_2D);
+    }
+
+    public static void drawHoveringText(List<String> par1List, int x, int y, TextRenderer font, int width, int height) {
+        if (!par1List.isEmpty()) {
+            glDisable(GL_DEPTH_TEST);
+            int k = 0;
+
+            for (String s : par1List) {
+                int l = font.getWidth(s);
+                if (l > k) {
+                    k = l;
+                }
+            }
+
+            int i1 = x + 12;
+            int j1 = y - 12;
+            int k1 = 8;
+
+            if (par1List.size() > 1) {
+                k1 += 2 + (par1List.size() - 1) * 10;
+            }
+
+            if (i1 + k > width) {
+                i1 -= 28 + k;
+            }
+
+            if (j1 + k1 + 6 > height) {
+                j1 = height - k1 - 6;
+            }
+
+            int l1 = -267386864;
+            drawGradientRect(i1 - 3, j1 - 4, i1 + k + 3, j1 - 3, l1, l1);
+            drawGradientRect(i1 - 3, j1 + k1 + 3, i1 + k + 3, j1 + k1 + 4, l1, l1);
+            drawGradientRect(i1 - 3, j1 - 3, i1 + k + 3, j1 + k1 + 3, l1, l1);
+            drawGradientRect(i1 - 4, j1 - 3, i1 - 3, j1 + k1 + 3, l1, l1);
+            drawGradientRect(i1 + k + 3, j1 - 3, i1 + k + 4, j1 + k1 + 3, l1, l1);
+            int i2 = 1347420415;
+            int j2 = (i2 & 16711422) >> 1 | i2 & -16777216;
+            drawGradientRect(i1 - 3, j1 - 3 + 1, i1 - 3 + 1, j1 + k1 + 3 - 1, i2, j2);
+            drawGradientRect(i1 + k + 2, j1 - 3 + 1, i1 + k + 3, j1 + k1 + 3 - 1, i2, j2);
+            drawGradientRect(i1 - 3, j1 - 3, i1 + k + 3, j1 - 3 + 1, i2, i2);
+            drawGradientRect(i1 - 3, j1 + k1 + 2, i1 + k + 3, j1 + k1 + 3, j2, j2);
+
+            for (int k2 = 0; k2 < par1List.size(); ++k2) {
+                String s1 = par1List.get(k2);
+                FontUtils.drawStringWithShadow(font, s1, i1, j1, -1);
+
+                if (k2 == 0) {
+                    j1 += 2;
+                }
+
+                j1 += 10;
+            }
+
+            glEnable(GL_DEPTH_TEST);
+        }
+    }
+
+    public static void drawGradientRect(int x0, int y0, int x1, int y1, int color1, int color2) {
+        float f = (color1 >> 24 & 255) / 255.0F;
+        float f1 = (color1 >> 16 & 255) / 255.0F;
+        float f2 = (color1 >> 8 & 255) / 255.0F;
+        float f3 = (color1 & 255) / 255.0F;
+        float f4 = (color2 >> 24 & 255) / 255.0F;
+        float f5 = (color2 >> 16 & 255) / 255.0F;
+        float f6 = (color2 >> 8 & 255) / 255.0F;
+        float f7 = (color2 & 255) / 255.0F;
+        glDisable(GL_TEXTURE_2D);
+        glEnable(GL_BLEND);
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        float[] prevColor = GL11.getColor();
+        glBegin(GL_QUADS);
+        glColor4f(f1, f2, f3, f);
+        glVertex3d(x1, y0, -90D);
+        glVertex3d(x0, y0, -90D);
+        glColor4f(f5, f6, f7, f4);
+        glVertex3d(x0, y1, -90D);
+        glVertex3d(x1, y1, -90D);
+        glEnd();
+        glColor4f(prevColor[0], prevColor[1], prevColor[2], prevColor[3]);
+        glDisable(GL_BLEND);
+        glEnable(GL_ALPHA_TEST);
+        glEnable(GL_TEXTURE_2D);
+    }
+
+    private static void addVertexWithUV(double x, double y, double z, double u, double v) {
+        glTexCoord2d(u, v);
+        glVertex3d(x, y, z);
+    }
+
+    /** Draws vanilla font text in the current emulated matrix. */
+    public static final class FontUtils {
+        private FontUtils() {}
+
+        public static void drawStringWithShadow(TextRenderer font, String text, float x, float y, int color) {
+            net.minecraft.client.render.VertexConsumerProvider.Immediate immediate =
+                    MinecraftClient.getInstance().getBufferBuilders().getEntityVertexConsumers();
+            font.draw(text, x, y, color, true, GL11.getModelView(), immediate,
+                    TextRenderer.TextLayerType.NORMAL, 0, 0xF000F0);
+            immediate.draw();
+        }
+    }
+}

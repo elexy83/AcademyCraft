@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/machine_frame"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/machine_frame"
+    }
+  }
+}

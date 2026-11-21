@@ -1,213 +1,670 @@
 package cn.academy.ability.context;
 
-import cn.academy.ability.Skill;
-import cn.academy.network.NetworkManager;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.academy.AcademyCraft;
+import cn.academy.ability.context.Context.Status;
+import cn.academy.event.ability.CategoryChangeEvent;
+import cn.academy.event.ability.OverloadEvent;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.event.forge.ClientDisconnectionFromServerEvent;
+import cn.lambdalib2.event.forge.TickEvent.ClientTickEvent;
+import cn.lambdalib2.event.forge.TickEvent.Phase;
+import cn.lambdalib2.event.forge.TickEvent.ServerTickEvent;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.s11n.network.NetworkS11n.ContextException;
+import cn.lambdalib2.s11n.network.NetworkS11n.NetS11nAdaptor;
+import cn.lambdalib2.s11n.network.NetworkS11nType;
+import cn.lambdalib2.util.*;
+import com.google.common.base.Preconditions;
+import com.google.common.base.Throwables;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 /**
- * Manages active Contexts and routes messages between client/server sides.
- *
- * Port notes (LambdaLib2 removal):
- * --------------------------------
- * LambdaLib2 NetworkMessage automatically found and invoked @Listener methods
- * via reflection. This replacement uses:
- *   1. A registry of Context types (string ID → BiFunction constructor).
- *   2. Active contexts tracked per player / server ID.
- *   3. Fabric networking (ServerPlayNetworking/ClientPlayNetworking) for packets.
- *
- * Context type registry:
- *   Call ContextManager.instance.registerContextType(id, ctor) once during mod init.
- *   The id should be a fully qualified class name or a mod-namespaced string.
- *
- * Message flow (client pressing a key):
- *   1. Client creates context, calls activate(context).
- *   2. ContextManager sends ContextActivatePayload to server.
- *   3. Server creates matching context instance, assigns serverID.
- *   4. ServerID sent back to client (ContextActivatedPayload).
- *   5. Messages via sendToServer/sendToClient travel as ContextMessagePayload.
- *
- * Message flow (server-initiated terminate):
- *   1. Server calls terminate(context).
- *   2. ContextTerminatePayload sent to client.
- *   3. Client context status set to TERMINATED.
+ * Global manager of {@link Context}. Connections are handled through it.
  */
-public class ContextManager {
+public enum ContextManager {
+    instance;
 
-    public static final ContextManager instance = new ContextManager();
+    private static final boolean DEBUG_LOG = false;
 
-    /** Registry: typeId → constructor(player, skill) */
-    private final Map<String, BiFunction<PlayerEntity, Skill, Context<?>>> typeRegistry = new HashMap<>();
+    private static final double
+            T_KA_TOL = 1.5, // Tile tolerance of receiving keepAlive packets
+            T_KA = 0.5; // Time interval between sending KeepAlive packets
 
-    /** Server-side: serverID → active context */
-    private final Map<Integer, Context<?>> serverContexts = new ConcurrentHashMap<>();
-    private int nextServerID = 1;
+    private static final String
+        M_BEGIN_LINK = "l",
+        M_ESTABLISH_LINK = "ld",
+        M_MAKEALIVE = "m",
+        M_TERM_ATLOCAL = "tl",
+        M_TERM_ATSERVER = "ts",
+        M_KEEPALIVE = "ka";
 
-    /** Client-side: serverID → active context */
-    @Environment(EnvType.CLIENT)
-    private Map<Integer, Context<?>> clientContexts;
+    /** Registers the managers (static init block of the original + their event bus registrations). */
+    public static void init() {
+        NetworkS11n.register(LocalManager.class);
+        NetworkS11n.register(ServerManager.class);
+        NetworkS11n.register(ClientManager.class);
 
-    private ContextManager() {}
+        NetworkS11n.addDirect(Context.class, new NetS11nAdaptor<Context>() {
+            @Override
+            public void write(ByteBuf buf, Context obj) {
+                Preconditions.checkState(obj.serverID != -1);
+                buf.writeInt(obj.serverID);
+            }
 
-    @Environment(EnvType.CLIENT)
-    private Map<Integer, Context<?>> getClientContexts() {
-        if (clientContexts == null) clientContexts = new ConcurrentHashMap<>();
-        return clientContexts;
+            @Override
+            public Context read(ByteBuf buf) throws ContextException {
+                int serverID = buf.readInt();
+                if (!SideUtils.isClient()) {
+                    ServerManager.ContextData data = ServerManager.instance.findOrNull(serverID);
+                    if (data != null) return data.ctx;
+                    else throw new ContextException("Can't find server context");
+                } else {
+                    LocalManager.ContextData data0 = LocalManager.instance.findOrNull(serverID);
+                    if (data0 != null) return data0.ctx;
+                    else {
+                        ClientManager.ContextData data1 = ClientManager.instance.findOrNull(serverID);
+                        if (data1 != null) return data1.ctx;
+                        else throw new ContextException("Can't find client context");
+                    }
+                }
+            }
+        });
+
+        MinecraftForge.EVENT_BUS.register(LocalManager.instance);
+        MinecraftForge.EVENT_BUS.register(ServerManager.instance);
+        MinecraftForge.EVENT_BUS.register(ClientManager.instance);
     }
 
-    // ---- Type registry ----
+    //API
 
-    public <S extends Skill, C extends Context<S>> void registerContextType(
-            String typeId, BiFunction<PlayerEntity, S, C> ctor) {
-        typeRegistry.put(typeId, (BiFunction<PlayerEntity, Skill, Context<?>>) (BiFunction<?, ?, ?>) ctor);
+    /**
+     * Activate the context, which establish the connection of C/S. (client only)
+     */
+    public void activate(Context ctx) {
+        Preconditions.checkState(ctx.status == Status.CONSTRUCTED, "Can't activate one context multiple times");
+        Preconditions.checkState(ctx.isLocal(), "Can only activate context at local.");
+
+        LocalManager.instance.activate(ctx);
     }
 
-    public String getTypeId(Class<? extends Context<?>> cls) {
-        return cls.getName(); // default: FQCN
+    /**
+     * Terminate this Context. Link between server and clients is ripped apart, and the terminate message is sent.
+     */
+    public void terminate(Context ctx) {
+        if (!ctx.isRemote()) {
+            ServerManager.instance.terminate(ctx);
+        } else if (ctx.isLocal()) {
+            LocalManager.instance.terminate(ctx);
+        } else throw wrongSide();
     }
 
-    // ---- Activation (client-side) ----
-
-    @Environment(EnvType.CLIENT)
-    public void activate(Context<?> context) {
-        context.status = Context.Status.ALIVE;
-        // No serverID yet — will be set when server responds
-        // Send activation packet to server
-        String typeId = getTypeId((Class<? extends Context<?>>) context.getClass());
-        if (NetworkManager.clientSender != null) {
-            NetworkManager.clientSender.sendContextActivate(typeId, context.skill);
+    /**
+     * Finds a context of given type that is alive.
+     */
+    public <T> Optional<T> find(Class<T> type) {
+        if (SideUtils.isClient()) {
+            Optional<T> test1 = findLocal(type);
+            if (test1.isPresent()) return test1;
+            return findIn(ClientManager.instance.alive.stream().map(d -> d.ctx), type);
+        } else {
+            return findIn(ServerManager.instance.alive.stream().map(d -> d.ctx), type);
         }
-        getClientContexts().put(-1, context); // temporary; updated when server confirms
     }
 
-    // ---- Server-side: create context from client packet ----
+    /**
+     * Finds a context that is created locally (by the client player) of given type. (client only)
+     */
+    public <T> Optional<T> findLocal(Class<T> type) {
+        return findIn(LocalManager.instance.alive.stream().map(d -> d.ctx), type);
+    }
 
-    public Context<?> createAndActivateOnServer(ServerPlayerEntity player, String typeId, Skill skill) {
-        BiFunction<PlayerEntity, Skill, Context<?>> ctor = typeRegistry.get(typeId);
-        if (ctor == null) {
-            cn.academy.AcademyCraft.LOGGER.warn("Unknown context type: {}", typeId);
+    @SuppressWarnings("unchecked")
+    private <T> Optional<T> findIn(Stream<Context> stream, Class<T> type) {
+        return (Optional) stream.filter(type::isInstance)
+                .findAny();
+    }
+
+    void mToSelf(Context ctx, String channel, Object... args) {
+        if (!checkStatus(ctx)) return;
+        if (!ctx.isRemote()) {
+            ServerManager.instance.mToSelf(ctx, channel, args);
+        } else if (ctx.isLocal()) {
+            LocalManager.instance.mToSelf(ctx, channel, args);
+        } else throw wrongSide();
+    }
+
+    void mToServer(Context ctx, String channel, Object... args) {
+        if (!checkStatus(ctx)) return;
+        if (ctx.isLocal()) {
+            LocalManager.instance.mToServer(ctx, channel, args);
+        } else throw wrongSide();
+    }
+
+    void mToLocal(Context ctx, String channel, Object... args) {
+        if (!checkStatus(ctx)) return;
+        if (!ctx.isRemote()) {
+            ServerManager.instance.mToLocal(ctx, channel, args);
+        } else throw wrongSide();
+    }
+
+    void mToClient(Context ctx, String channel, Object... args) {
+        if (!checkStatus(ctx)) return;
+        if (!ctx.isRemote()) {
+            ServerManager.instance.mToClient(ctx, channel, args);
+        } else throw wrongSide();
+    }
+
+    void mToExceptLocal(Context ctx, String channel, Object... args) {
+        if (!checkStatus(ctx)) return;
+        if (!ctx.isRemote()) {
+            ServerManager.instance.mToExceptLocal(ctx, channel, args);
+        } else throw wrongSide();
+    }
+
+    private boolean checkStatus(Context ctx) {
+        return ctx.getStatus() != Status.TERMINATED;
+    }
+
+    private static IllegalStateException wrongSide() {
+        return new IllegalStateException("Wrong context side!");
+    }
+
+    private static IllegalStateException notFound() {
+        return new IllegalStateException("Illegal state: alive context not found in data!");
+    }
+
+    private static Object writeContextType(Class<? extends Context> type) {
+        return type.getName();
+    }
+
+    private static void log(Object msg) {
+        if (AcademyCraft.DEBUG_MODE && DEBUG_LOG)
+            AcademyCraft.log.info("CM: " + msg);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Class<? extends Context> readContextType(Object in) {
+        try {
+            return (Class) Class.forName((String) in);
+        } catch (ClassNotFoundException ex) {
+            throw Throwables.propagate(ex);
+        }
+    }
+
+    /**
+     * The original contexts are created by reflection with a (EntityPlayer) constructor (skills were Scala objects).
+     * In the port, skill singletons are Java classes, so contexts keep either a (PlayerEntity) constructor or a
+     * (PlayerEntity, Skill) one; both are supported.
+     */
+    @SuppressWarnings("unchecked")
+    private static Context construct(Class<? extends Context> type, PlayerEntity player) throws Exception {
+        for (java.lang.reflect.Constructor<?> ctor : type.getDeclaredConstructors()) {
+            Class<?>[] pt = ctor.getParameterTypes();
+            if (pt.length == 1 && pt[0].isAssignableFrom(player.getClass())) {
+                ctor.setAccessible(true);
+                return (Context) ctor.newInstance(player);
+            }
+        }
+        throw new NoSuchMethodException("No (PlayerEntity) constructor in " + type);
+    }
+
+    @NetworkS11nType
+    public enum LocalManager {
+        instance;
+
+        Map<Integer, ContextData> suspended = new HashMap<>();
+        List<ContextData> alive = new LinkedList<>();
+
+        int nextClientID;
+
+        void activate(Context ctx) {
+            ContextData data = new ContextData();
+            data.ctx = ctx;
+
+            suspended.put(nextClientID, data);
+            NetworkMessage.sendToServer(ServerManager.instance, M_BEGIN_LINK,
+                    writeContextType(ctx.getClass()), player(), nextClientID);
+
+            nextClientID += 1;
+
+            log("[LOC] BeginLink");
+        }
+
+        void terminate(Context ctx) {
+            for (ContextData data : alive)
+                if (data.ctx == ctx) {
+                    data.disposed = true;
+                    return;
+                }
+
+            for (ContextData data : suspended.values())
+                if (data.ctx == ctx) {
+                    data.disposed = true;
+                    return;
+                }
+
+            throw new IllegalStateException("Not found");
+        }
+
+        void mToSelf(Context ctx, String channel, Object[] args) {
+            if (ctx.status == Status.CONSTRUCTED || ctx.status == Status.ALIVE) {
+                NetworkMessage.sendToSelf(ctx, channel, args);
+            } else {
+                // Ignore terminated
+            }
+        }
+
+        void mToServer(Context ctx, String channel, Object[] args) {
+            if (ctx.status == Status.ALIVE) {
+                for (ContextData data : alive) {
+                    if (data.ctx == ctx) {
+                        NetworkMessage.sendToServer(ctx, channel, args);
+                        return;
+                    }
+                }
+                throw notFound();
+            } else if (ctx.status == Status.CONSTRUCTED) {
+                for (ContextData data : suspended.values()) {
+                    if (data.ctx == ctx) {
+                        Call call = new Call();
+                        call.msg = channel;
+                        call.args = args;
+                        data.calls.add(call);
+                        return;
+                    }
+                }
+                throw notFound();
+            } else {
+                // Ignore terminated
+            }
+        }
+
+        private PlayerEntity player() {
+            return SideUtils.getThePlayer();
+        }
+
+        @Listener(channel = M_ESTABLISH_LINK, side = Side.CLIENT)
+        private void hEstablishLink(int clientID, int serverID) {
+            ContextData data = suspended.remove(clientID);
+            if (data != null) {
+                data.ctx.status = Status.ALIVE;
+                data.serverID = serverID;
+                data.ctx.serverID = serverID;
+
+                alive.add(data);
+                NetworkMessage.sendToSelf(data.ctx, Context.MSG_MADEALIVE);
+                for (Call call : data.calls) {
+                    mToServer(data.ctx, call.msg, call.args);
+                }
+                data.calls = null;
+
+                log("[LOC] EstablishLink");
+            }
+        }
+
+        @Listener(channel = M_TERM_ATSERVER, side = Side.CLIENT)
+        private void hTerminate(int serverID) {
+            Optional.ofNullable(findOrNull(serverID)).ifPresent(x -> x.disposed = true);
+
+            log("[LOC] Terminate At Server");
+        }
+
+        @Listener(channel = M_KEEPALIVE, side = Side.CLIENT)
+        private void hKeepAlive(int serverID) {
+            ContextData data = findOrNull(serverID);
+            if (data != null) {
+                data.lastKeepAlive = time();
+            }
+
+            log("[LOC] KeepAlive");
+        }
+
+        private ContextData findOrNull(int serverID) {
+            for (ContextData data : alive) {
+                if (data.serverID == serverID) return data;
+            }
             return null;
         }
-        Context<?> context = ctor.apply(player, skill);
-        int id = nextServerID++;
-        context.serverID = id;
-        context.status = Context.Status.ALIVE;
-        serverContexts.put(id, context);
-        context.sendToSelf(Context.MSG_MADEALIVE);
-        return context;
-    }
 
-    // ---- Termination ----
+        private class ContextData {
+            Context ctx;
+            int serverID;
 
-    public void terminate(Context<?> context) {
-        if (context.status == Context.Status.TERMINATED) return;
-        context.status = Context.Status.TERMINATED;
-        if (!context.isRemote()) {
-            // Server: notify client, clean up
-            serverContexts.remove(context.serverID);
-            NetworkManager.sendContextTerminate(context.player instanceof ServerPlayerEntity
-                    ? (ServerPlayerEntity) context.player : null, context.serverID);
-            context.receiveMessage(Context.MSG_TERMINATED);
-        } else {
-            // Client: clean up
-            getClientContexts().remove(context.serverID);
-            context.receiveMessage(Context.MSG_TERMINATED);
+            double lastKeepAlive = time();
+            double lastSentKeepAlive = time() - 0.5;
+            boolean disposed;
+
+            List<Call> calls = new ArrayList<>();
         }
-    }
 
-    public void mToServer(Context<?> ctx, String channel, Object[] args) {
-        if (ctx.isRemote()) {
-            // Client → Server packet
-            if (NetworkManager.clientSender != null) {
-                NetworkManager.clientSender.sendContextMessage(ctx.serverID, channel, args);
-            }
-        } else {
-            // Already on server: just deliver locally
-            ctx.receiveMessage(channel, args);
+        private class Call {
+            String msg;
+            Object[] args;
         }
-    }
 
-    public void mToClient(Context<?> ctx, String channel, Object[] args) {
-        if (!ctx.isRemote()) {
-            // Server → Client packet
-            cn.academy.network.NetworkManager.sendContextMessage(
-                ctx.player instanceof ServerPlayerEntity ? (ServerPlayerEntity) ctx.player : null,
-                ctx.serverID, channel, args);
-        } else {
-            ctx.receiveMessage(channel, args);
+        private double time() {
+            return GameTimer.getTime();
         }
-    }
 
-    public void mToSelf(Context<?> ctx, String channel, Object[] args) {
-        ctx.receiveMessage(channel, args);
-    }
+        @SubscribeEvent
+        public void __onClientTick(ClientTickEvent evt) {
+            if (evt.phase == Phase.END && ClientUtils.isPlayerPlaying()) {
+                double time = time();
 
-    public void mToLocal(Context<?> ctx, String channel, Object[] args) {
-        if (!ctx.isRemote()) {
-            // Server: send to the owner client only
-            cn.academy.network.NetworkManager.sendContextMessage(
-                ctx.player instanceof ServerPlayerEntity ? (ServerPlayerEntity) ctx.player : null,
-                ctx.serverID, channel, args);
-        } else if (ctx.isLocal()) {
-            ctx.receiveMessage(channel, args);
-        }
-    }
+                for (ContextData data : alive) {
+                    if (time - data.lastKeepAlive > T_KA_TOL) {
+                        log("[LOC] Timeout");
+                        data.disposed = true;
+                    } else {
+                        if (time - data.lastSentKeepAlive > T_KA) {
+                            NetworkMessage.sendToServer(ServerManager.instance, M_KEEPALIVE, data.serverID);
 
-    public void mToExceptLocal(Context<?> ctx, String channel, Object[] args) {
-        if (!ctx.isRemote()) {
-            // Broadcast to clients near player, but not the owning client
-            cn.academy.network.NetworkManager.sendContextMessageExceptOwner(ctx.serverID, channel, args);
-        }
-    }
+                            data.lastSentKeepAlive = time;
+                        }
 
-    // ---- Server tick ----
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TICK);
+                    }
+                }
 
-    public void serverTick() {
-        for (Context<?> ctx : new ArrayList<>(serverContexts.values())) {
-            if (ctx.status == Context.Status.ALIVE)
-                ctx.receiveMessage(Context.MSG_TICK);
-        }
-    }
+                Iterator<ContextData> itr = alive.iterator();
+                while (itr.hasNext()) {
+                    ContextData data = itr.next();
+                    if (data.disposed) {
+                        data.ctx.status = Status.TERMINATED;
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TERMINATED);
+                        NetworkMessage.sendToServer(ServerManager.instance, M_TERM_ATLOCAL, data.serverID);
+                        itr.remove();
 
-    // ---- Packet handling helpers (called from NetworkManager) ----
-
-    public void onContextActivatedOnClient(int serverID, String typeId, Skill skill, PlayerEntity player) {
-        // Remap the -1 temporary entry
-        if (clientContexts != null) {
-            Context<?> ctx = getClientContexts().remove(-1);
-            if (ctx != null) {
-                ctx.serverID = serverID;
-                getClientContexts().put(serverID, ctx);
-                ctx.receiveMessage(Context.MSG_MADEALIVE);
+                        log("[LOC] Dispose");
+                    }
+                }
             }
         }
-    }
 
-    public void onContextMessageOnServer(int serverID, String channel, Object[] args) {
-        Context<?> ctx = serverContexts.get(serverID);
-        if (ctx != null)
-            ctx.receiveMessage(channel, args);
-    }
-
-    @Environment(EnvType.CLIENT)
-    public void onContextMessageOnClient(int serverID, String channel, Object[] args) {
-        Context<?> ctx = getClientContexts().get(serverID);
-        if (ctx != null)
-            ctx.receiveMessage(channel, args);
-    }
-
-    @Environment(EnvType.CLIENT)
-    public void onContextTerminateOnClient(int serverID) {
-        Context<?> ctx = getClientContexts().remove(serverID);
-        if (ctx != null) {
-            ctx.status = Context.Status.TERMINATED;
-            ctx.receiveMessage(Context.MSG_TERMINATED);
+        @SubscribeEvent
+        public void __onDisconnect(ClientDisconnectionFromServerEvent evt) {
+            for (ContextData data : alive) {
+                NetworkMessage.sendToSelf(data.ctx, Context.MSG_TERMINATED);
+            }
+            alive.clear();
+            suspended.clear();
         }
     }
+
+    @NetworkS11nType
+    public enum ServerManager {
+        instance;
+
+        List<ContextData> alive = new LinkedList<>();
+
+        int nextServerID;
+
+        void terminate(Context ctx) {
+            for (ContextData data : alive)
+                if (data.ctx == ctx) {
+                    data.disposed = true;
+                }
+        }
+
+        void mToSelf(Context ctx, String channel, Object[] args) {
+            NetworkMessage.sendToSelf(ctx, channel, args);
+        }
+
+        void mToLocal(Context ctx, String channel, Object[] args) {
+            ContextData data = find(ctx);
+            NetworkMessage.sendTo(data.ctx.player, ctx, channel, args);
+        }
+
+        void mToClient(Context ctx, String channel, Object[] args) {
+            ContextData data = find(ctx);
+            NetworkMessage.sendTo(data.ctx.player, ctx, channel, args);
+            NetworkMessage.sendToPlayers(data.targets, ctx, channel, args);
+        }
+
+        void mToExceptLocal(Context ctx, String channel, Object[] args) {
+            ContextData data = find(ctx);
+            NetworkMessage.sendToPlayers(data.targets, ctx, channel, args);
+        }
+
+        private ContextData find(Context ctx) {
+            for (ContextData data : alive)
+                if (data.ctx == ctx) {
+                    return data;
+                }
+            throw new IllegalStateException("ContextData not present");
+        }
+
+        @Listener(channel = M_BEGIN_LINK, side = Side.SERVER)
+        private void hBeginLink(Object typein, ServerPlayerEntity player, int clientID) {
+            try {
+                Class<? extends Context> type = readContextType(typein);
+                Context ctx = construct(type, player);
+                ContextData data = new ContextData();
+                data.ctx = ctx;
+
+                Set<ServerPlayerEntity> players = new HashSet<>();
+                for (net.minecraft.entity.Entity e : WorldUtils.getEntities(player, 25, EntitySelectors.player())) {
+                    players.add((ServerPlayerEntity) e);
+                }
+                players.remove(player);
+
+                data.targets = players.toArray(new ServerPlayerEntity[0]);
+
+                data.ctx.status = Status.ALIVE;
+                data.serverID = nextServerID;
+                data.ctx.serverID = nextServerID;
+
+                alive.add(data);
+                NetworkMessage.sendToSelf(data.ctx, Context.MSG_MADEALIVE);
+
+                NetworkMessage.sendTo(player, LocalManager.instance, M_ESTABLISH_LINK, clientID, nextServerID);
+                NetworkMessage.sendToPlayers(data.targets, ClientManager.instance, M_MAKEALIVE,
+                        writeContextType(ctx.getClass()), player, nextServerID);
+                nextServerID += 1;
+
+                log("[SVR] BeginLink");
+            } catch (Exception ex) {
+                throw Throwables.propagate(ex);
+            }
+        }
+
+        @Listener(channel = M_TERM_ATLOCAL, side = Side.SERVER)
+        private void hTerminate(int serverID) {
+            Optional.ofNullable(findOrNull(serverID)).ifPresent(x -> x.disposed = true);
+        }
+
+        @Listener(channel = M_KEEPALIVE, side = Side.SERVER)
+        private void hKeepAlive(int serverID) {
+            ContextData data = findOrNull(serverID);
+            if (data != null) {
+                data.lastKeepAlive = time();
+
+                log("[SVR] KeepAlive");
+            }
+        }
+
+        private ContextData findOrNull(int serverID) {
+            for (ContextData data : alive) {
+                if (data.serverID == serverID) return data;
+            }
+            return null;
+        }
+
+        @SubscribeEvent
+        public void __onServerTick(ServerTickEvent evt) {
+            if (evt.phase == Phase.END) {
+                double time = time();
+
+                for (ContextData data : alive) {
+                    if (data.disposed || time - data.lastKeepAlive > T_KA_TOL) {
+                        data.disposed = true;
+                    } else {
+                        if (time - data.lastSentKeepAlive > T_KA) { // Send KeepAlive packets
+                            NetworkMessage.sendTo(data.ctx.player, LocalManager.instance, M_KEEPALIVE, data.serverID);
+                            NetworkMessage.sendToPlayers(data.targets, ClientManager.instance, M_KEEPALIVE, data.serverID);
+
+                            data.lastSentKeepAlive = time;
+                            log("[SVR] SendKeepAlive");
+                        }
+
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TICK);
+                    }
+                }
+
+                Iterator<ContextData> itr = alive.iterator();
+                while (itr.hasNext()) {
+                    ContextData data = itr.next();
+                    if (data.disposed || data.ctx.player.isRemoved()) {
+                        data.ctx.status = Status.TERMINATED;
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TERMINATED);
+
+                        NetworkMessage.sendTo(data.ctx.player, LocalManager.instance, M_TERM_ATSERVER, data.serverID);
+                        NetworkMessage.sendToPlayers(data.targets, ClientManager.instance, M_TERM_ATSERVER, data.serverID);
+
+                        itr.remove();
+
+                        log("[SVR] Dispose");
+                    }
+                }
+
+            }
+        }
+
+        @SubscribeEvent
+        public void __onOverload(OverloadEvent evt) {
+            disposePlayer(evt.player);
+        }
+
+        @SubscribeEvent
+        public void __onCategoryChange(CategoryChangeEvent evt) {
+            if (!evt.player.getWorld().isClient) {
+                disposePlayer(evt.player);
+            }
+        }
+
+        private void disposePlayer(PlayerEntity p) {
+            for (ContextData d : alive)
+                if (d.ctx.player.equals(p)) {
+                    d.disposed = true;
+                }
+        }
+
+        private class ContextData {
+            Context ctx;
+            ServerPlayerEntity[] targets;
+            int serverID;
+            boolean disposed = false;
+
+            double lastKeepAlive = time();
+            double lastSentKeepAlive = time() - 0.5;
+        }
+
+        private double time() {
+            return GameTimer.getTime();
+        }
+    }
+
+    @NetworkS11nType
+    public enum ClientManager {
+        instance;
+
+        List<ContextData> alive = new LinkedList<>();
+
+        @Listener(channel = M_MAKEALIVE, side = Side.CLIENT)
+        private void hMakeAlive(Object typein, PlayerEntity player, int serverID) {
+            try {
+                Class<? extends Context> type = readContextType(typein);
+                Context ctx = construct(type, player);
+                ContextData data = new ContextData();
+
+                data.ctx = ctx;
+                data.serverID = serverID;
+                data.ctx.serverID = serverID;
+                data.ctx.status = Status.ALIVE;
+                data.lastKeepAlive = time();
+
+                alive.add(data);
+                NetworkMessage.sendToSelf(data.ctx, Context.MSG_MADEALIVE);
+
+                log("[CLI] MakeAlive");
+            } catch (Exception ex) {
+                throw Throwables.propagate(ex);
+            }
+        }
+
+        @Listener(channel = M_KEEPALIVE, side = Side.CLIENT)
+        private void hKeepAlive(int serverID) {
+            ContextData data = findOrNull(serverID);
+            if (data != null) {
+                data.lastKeepAlive = time();
+
+                log("[CLI] KeepAlive");
+            }
+        }
+
+        @Listener(channel = M_TERM_ATSERVER, side = Side.CLIENT)
+        private void hTerminate(int serverID) {
+            Optional.ofNullable(findOrNull(serverID)).ifPresent(x -> x.disposed = true);
+            log("[CLI] TerminateAtServer");
+        }
+
+        private ContextData findOrNull(int serverID) {
+            for (ContextData data : alive) {
+                if (data.serverID == serverID) return data;
+            }
+            return null;
+        }
+
+        private class ContextData {
+            Context ctx;
+            int serverID;
+            double lastKeepAlive = time();
+            boolean disposed = false;
+        }
+
+        @SubscribeEvent
+        public void __onClientTick(ClientTickEvent evt) {
+            if (evt.phase == Phase.END && ClientUtils.isPlayerPlaying()) {
+                double time = time();
+
+                for (ContextData data : alive) {
+                    if (data.disposed || time - data.lastKeepAlive > T_KA_TOL) {
+                        log("[CLI] Timeout!!");
+                        data.disposed = true;
+                    } else {
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TICK);
+                    }
+                }
+
+                Iterator<ContextData> iter = alive.iterator();
+                while (iter.hasNext()) {
+                    ContextData data = iter.next();
+                    if (data.disposed) {
+                        data.ctx.status = Status.TERMINATED;
+                        NetworkMessage.sendToSelf(data.ctx, Context.MSG_TERMINATED);
+                        iter.remove();
+                        log("[CLI] Dispose");
+                    }
+                }
+            }
+        }
+
+        @SubscribeEvent
+        public void __onDisconnect(ClientDisconnectionFromServerEvent evt) {
+            alive.clear();
+        }
+
+        private double time() {
+            return GameTimer.getTime();
+        }
+    }
+
 }

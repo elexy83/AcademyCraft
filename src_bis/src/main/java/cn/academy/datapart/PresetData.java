@@ -1,102 +1,275 @@
 package cn.academy.datapart;
 
 import cn.academy.ability.Controllable;
-import cn.academy.ability.Category;
-import com.mojang.serialization.Codec;
+import cn.academy.event.ability.CategoryChangeEvent;
+import cn.academy.event.ability.PresetUpdateEvent;
+import cn.lambdalib2.s11n.SerializeIncluded;
+import cn.lambdalib2.s11n.nbt.NBTS11n;
+import cn.lambdalib2.s11n.nbt.NBTS11n.BaseSerializer;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.s11n.network.NetworkS11n.ContextException;
+import cn.lambdalib2.s11n.network.NetworkS11n.NetS11nAdaptor;
+import cn.lambdalib2.datapart.DataPart;
+import cn.lambdalib2.datapart.EntityData;
+import cn.lambdalib2.datapart.RegDataPart;
+import cn.lambdalib2.util.SideUtils;
+import com.google.common.base.MoreObjects;
+import com.google.common.base.MoreObjects.ToStringHelper;
+import com.google.common.base.Preconditions;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.util.Side;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
+import cn.lambdalib2.event.MinecraftForge;
 
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 /**
- * Stores the player's skill preset configuration: which skills are mapped to which keys.
- *
- * Port notes: Fabric AttachmentType replacement for LambdaLib2 DataPart.
+ * Handles preset.
+ * @author WeAthFolD
  */
-public class PresetData {
+@RegDataPart(PlayerEntity.class)
+public class PresetData extends DataPart<PlayerEntity> {
 
-    public static final Codec<PresetData> CODEC = Codec.unit(PresetData::new);
+    /* @StateEventCallback */
+    public static void init() {
+        NBTS11n.addBase(Preset.class, new BaseSerializer<NbtElement, Preset>() {
+            @Override
+            public NbtElement write(Preset value) {
+                NbtCompound tag = new NbtCompound();
+                IntStream.range(0, MAX_KEYS).forEach(idx -> {
+                    Controllable ctrl = value.data[idx];
+                    if (ctrl != null) {
+                        tag.put(String.valueOf(idx), NBTS11n.writeBase(ctrl, Controllable.class));
+                    }
+                });
+                return tag;
+            }
+            @Override
+            public Preset read(NbtElement tag_, Class<? extends Preset> type) {
+                NbtCompound tag = (NbtCompound) tag_;
 
-    public static final int PRESET_COUNT = 3;
-    public static final int SLOT_COUNT   = 5;
+                Controllable[] data = new Controllable[MAX_KEYS];
+                IntStream.range(0, MAX_KEYS).forEach(idx -> {
+                    String tagName = String.valueOf(idx);
+                    if (tag.contains(tagName)) {
+                        data[idx] = NBTS11n.readBase(tag.get(tagName), Controllable.class);
+                    }
+                });
 
-    /** preset[presetIndex][slotIndex] = controllable ctrlID (or -1 if empty) */
-    private final int[][] presets = new int[PRESET_COUNT][SLOT_COUNT];
-    private int activePreset = 0;
+                return new Preset(data);
+            }
+        });
+
+        NetworkS11n.addDirect(Preset.class, new NetS11nAdaptor<Preset>() {
+            @Override
+            public void write(ByteBuf buf, Preset obj) {
+                int count = (int) IntStream.range(0, MAX_KEYS).filter(idx -> obj.hasMapping(idx)).count();
+                buf.writeByte(count);
+
+                IntStream.range(0, MAX_KEYS).forEach(idx -> {
+                    if (obj.hasMapping(idx)) {
+                        buf.writeByte(idx);
+                        NetworkS11n.serializeWithHint(buf, obj.getControllable(idx), Controllable.class);
+                    }
+                });
+            }
+            @Override
+            public Preset read(ByteBuf buf) throws ContextException {
+                Preset ret = new Preset();
+                int count = buf.readByte();
+                while (count-- > 0) {
+                    int id = buf.readByte();
+                    ret.data[id] = NetworkS11n.deserializeWithHint(buf, Controllable.class);
+                }
+                return ret;
+            }
+        });
+    }
+
+    public static final int MAX_KEYS = 4;
+    public static final int MAX_PRESETS = 4;
+
+    private static final String
+        MSG_SYNC_SWITCH = "switch",
+        MSG_SYNC_UPDATE = "update";
+
+    @SerializeIncluded
+    int presetID = 0;
+    @SerializeIncluded
+    Preset[] presets = new Preset[4];
 
     public PresetData() {
-        for (int[] row : presets) Arrays.fill(row, -1);
+        for(int i = 0; i < MAX_PRESETS; ++i) {
+            presets[i] = new Preset();
+        }
+
+        setNBTStorage();
+        setClientNeedSync();
+    }
+
+    // Modifier
+
+    public void clear() {
+        checkSide(Side.SERVER);
+
+        for(int i = 0; i < 4; ++i)
+            presets[i] = new Preset();
+
+        sync();
+    }
+
+    public void setPreset(int id, Preset p) {
+        checkSide(Side.SERVER);
+
+        presets[id] = p;
+        sync();
+    }
+
+    public void switchCurrent(int nid) {
+        Preconditions.checkElementIndex(nid, MAX_PRESETS);
+        checkSide(Side.SERVER);
+
+        presetID = nid;
+        sync();
+    }
+
+    // Cross-network
+
+    public void switchFromClient(int id) {
+        Preconditions.checkElementIndex(id, MAX_PRESETS);
+        checkSide(Side.CLIENT);
+
+        presetID = id;
+        sendMessage(MSG_SYNC_SWITCH, id);
+    }
+
+    public void setPresetFromClient(int id, Preset p) {
+        checkSide(Side.CLIENT);
+
+        presets[id] = p;
+        sendMessage(MSG_SYNC_UPDATE, id, p);
+        firePresetUpdate();
+    }
+
+    //
+
+    // Observer
+
+    public Preset getPreset(int id) {
+        return presets[id];
+    }
+
+    public int getCurrentID() {
+        return presetID;
+    }
+    
+    public Preset getCurrentPreset() {
+        return presets[presetID];
+    }
+
+    //
+
+    @Override
+    public void fromNBT(NbtCompound tag) {
+        NBTS11n.read(tag, this);
+    }
+
+    @Override
+    public void toNBT(NbtCompound tag) {
+        NBTS11n.write(tag, this);
+    }
+
+    @Listener(channel=MSG_SYNC_SWITCH, side=Side.SERVER)
+    private void handleSwitch(int idx) {
+        switchCurrent(idx);
+    }
+
+    @Listener(channel=MSG_SYNC_UPDATE, side=Side.SERVER)
+    private void handleSet(int idx, Preset mapping) {
+        setPreset(idx, mapping);
+        firePresetUpdate();
+    }
+
+    @Override
+    protected void onSynchronized() {
+        debug("OnSynchronized " + isClient() + " " + getCurrentPreset());
+        firePresetUpdate();
+    }
+
+    private void firePresetUpdate() {
+        MinecraftForge.EVENT_BUS.post(new PresetUpdateEvent(getEntity()));
     }
 
     public static PresetData get(PlayerEntity player) {
-        return player.getAttachedOrCreate(ACDataAttachments.PRESET_DATA);
+        return EntityData.get(player).getPart(PresetData.class);
     }
 
-    public int getActivePreset() { return activePreset; }
+    public static class Preset {
 
-    public void setActivePreset(int idx) {
-        if (idx >= 0 && idx < PRESET_COUNT) {
-            activePreset = idx;
+        private final Controllable[] data;
+        
+        public Preset(Controllable[] _data) {
+            data = Arrays.copyOf(_data, MAX_KEYS);
         }
-    }
 
-    public void syncToClient(PlayerEntity player) {
-        if (player instanceof net.minecraft.server.network.ServerPlayerEntity sp) {
-            // Re-sync all related data
-            cn.academy.network.NetworkManager.sendAbilityDataSync(sp, AbilityData.get(player));
-            cn.academy.network.NetworkManager.sendCPDataSync(sp, CPData.get(player));
+        public Preset() {
+            data = new Controllable[MAX_KEYS];
+            Arrays.fill(data, null);
         }
-    }
-
-    public int getSlot(int preset, int slot) {
-        if (preset < 0 || preset >= PRESET_COUNT || slot < 0 || slot >= SLOT_COUNT) return -1;
-        return presets[preset][slot];
-    }
-
-    public void setSlot(int preset, int slot, int ctrlID) {
-        if (preset >= 0 && preset < PRESET_COUNT && slot >= 0 && slot < SLOT_COUNT) {
-            presets[preset][slot] = ctrlID;
+        
+        public boolean hasMapping(int key) {
+            return getControllable(key) != null;
         }
-    }
 
-    /**
-     * Get the Controllable assigned to a slot in the active preset,
-     * or null if empty / category doesn't have that ctrl.
-     */
-    public Controllable getControllable(PlayerEntity player, int slot) {
-        AbilityData aData = AbilityData.get(player);
-        if (!aData.hasCategory()) return null;
-        Category cat = aData.getCategory();
-        int ctrlID = presets[activePreset][slot];
-        if (ctrlID < 0) return null;
-        return cat.getControllable(ctrlID);
-    }
-
-    public NbtCompound toNbt() {
-        NbtCompound tag = new NbtCompound();
-        tag.putInt("active", activePreset);
-        NbtCompound presetsTag = new NbtCompound();
-        for (int p = 0; p < PRESET_COUNT; p++) {
-            NbtCompound presetTag = new NbtCompound();
-            for (int s = 0; s < SLOT_COUNT; s++)
-                presetTag.putInt("s" + s, presets[p][s]);
-            presetsTag.put("p" + p, presetTag);
+        /**
+         * @return The controllable that maps to this key, or null if not present
+         */
+        public Controllable getControllable(int key) {
+            return key >= data.length ? null : data[key];
         }
-        tag.put("presets", presetsTag);
-        return tag;
+        
+        public boolean hasControllable(Controllable c) {
+            for (Controllable cc : data) {
+                if (cc == c) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public Controllable[] copyData() {
+            return Arrays.copyOf(data, MAX_KEYS);
+        }
+        
+        @Override
+        public String toString() {
+            ToStringHelper helper = MoreObjects.toStringHelper(this);
+
+            for (int i = 0; i < data.length; ++i) {
+                helper.add("#" + i, data[i]);
+            }
+
+            return helper.toString();
+        }
+        
     }
 
-    public static PresetData fromNbt(NbtCompound tag) {
-        PresetData data = new PresetData();
-        data.activePreset = tag.getInt("active");
-        NbtCompound presetsTag = tag.getCompound("presets");
-        for (int p = 0; p < PRESET_COUNT; p++) {
-            NbtCompound presetTag = presetsTag.getCompound("p" + p);
-            for (int s = 0; s < SLOT_COUNT; s++)
-                data.presets[p][s] = presetTag.contains("s" + s) ? presetTag.getInt("s" + s) : -1;
+    public static enum Events {
+        /* @RegEventHandler */
+        instance;
+        
+        @SubscribeEvent
+        public void onCategoryChanged(CategoryChangeEvent event) {
+            if (!SideUtils.isClient()) {
+                PresetData.get(event.player).clear();
+            }
         }
-        return data;
+        
     }
+
 }

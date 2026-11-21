@@ -1,123 +1,106 @@
 package cn.academy.ability.vanilla.meltdowner.skill;
 
-import cn.academy.ability.AbilityContext;
 import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.context.Context;
-import cn.academy.datapart.AbilityData;
-import cn.academy.datapart.CooldownData;
 import cn.academy.entity.EntityMdBall;
-import cn.academy.entity.ACEntities;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.entity.Entity;
+import cn.academy.entity.EntityMdRaySmall;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.s11n.network.TargetPoints;
+import cn.lambdalib2.util.EntitySelectors;
+import cn.lambdalib2.util.MathUtils;
+import cn.lambdalib2.util.RayTraceResult;
+import cn.lambdalib2.util.Raytrace;
+import cn.lambdalib2.util.Side;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
-
-import java.util.List;
 
 /**
- * Electron Bomb — Meltdowner level 1.
- * Spawns an orbiting meltdowner ball; when the ball's life expires it fires a ray
- * toward the player's look destination and attacks any entity in the path.
- *
- * Port of ElectronBomb.java (Forge 1.12.2).
+ * player.eyeHeight of 1.12 is the standing eye height.
  */
 public class ElectronBomb extends Skill {
+    public static final ElectronBomb Instance = new ElectronBomb();
 
-    public static final ElectronBomb INSTANCE = new ElectronBomb();
-
-    private ElectronBomb() { super("electron_bomb", 1); }
-
-    @Environment(EnvType.CLIENT)
-    @Override
-    public void activate(ClientRuntime rt, int keyID) {
-        activateSingleKey(rt, keyID, p -> new EBContext(p, this));
+    private ElectronBomb() {
+        super("electron_bomb", 1);
     }
 
-    public static class EBContext extends Context<ElectronBomb> {
+    @Override
+    public void activate(ClientRuntime rt, int keyID) {
+        activateSingleKey2(rt, keyID, Ctx::new);
+    }
 
-        private static final String MSG_FIRE = "fire";
-        private static final int    LIFE          = 20;
-        private static final int    LIFE_IMPROVED = 5;   // shorter fuse at high exp
-        private static final double DEST_RANGE    = 15.0;
+    static final String MsgEffect = "effect";
+    static final int Life = 20, LifeImproved = 5;
+    static final double Distance = 15;
 
-        private EntityMdBall ball  = null;
-        private int          ticks = 0;
-        private float        exp   = 0f;
+    static Vec3d getDest(PlayerEntity player) {
+        return Raytrace.getLookingPos(player, Distance).getLeft();
+    }
 
-        public EBContext(PlayerEntity p, ElectronBomb s) { super(p, s); }
+    public static class Ctx extends Context<ElectronBomb> {
 
-        @Override
-        protected void initListeners() {
-            listen(MSG_MADEALIVE, args -> { if (!isRemote()) s_execute(); });
-            listen(MSG_TICK,      args -> { if (!isRemote()) s_tick();    });
-            listen(MSG_FIRE,      args -> { if (!isRemote()) s_fire();    });
+        public Ctx(PlayerEntity _player) {
+            super(_player, Instance);
         }
 
-        private void s_execute() {
-            exp = AbilityData.get(player).getSkillExp(skill);
-            ball = new EntityMdBall(ACEntities.MD_BALL, player);
+        @Listener(channel = MSG_MADEALIVE, side = Side.SERVER)
+        private void s_Execute() {
+            float exp = ctx.getSkillExp();
+            EntityMdBall ball = new EntityMdBall(
+                player,
+                ctx.getSkillExp() > 0.8f ? LifeImproved : Life,
+                target -> {
+                    RayTraceResult trace = Raytrace.perform(player.getWorld(),
+                        new Vec3d(target.getX(), target.getY() + player.getEyeHeight(EntityPose.STANDING), target.getZ()),
+                        getDest(player), EntitySelectors.exclude(player).and(EntitySelectors.of(EntityMdBall.class).negate()));
+                    if (trace != null && trace.entityHit != null)
+                        MDDamageHelper.attack(ctx, trace.entityHit, getDamage(exp));
+
+                    NetworkMessage.sendToAllAround(
+                        TargetPoints.convert(player, 20),
+                        EffectDelegate.Instance,
+                        MsgEffect,
+                        target
+                    );
+                });
             player.getWorld().spawnEntity(ball);
 
-            AbilityData.get(player).addSkillExp(player, skill, 0.005f);
-            CooldownData.of(player).set(skill, (int) lerp(20, 10, exp));
-            // Fire will happen when ball expires
-        }
-
-        private void s_tick() {
-            if (ball == null) return;
-            ticks++;
-            int life = exp > 0.8f ? LIFE_IMPROVED : LIFE;
-            if (ticks >= life || ball.isRemoved()) {
-                sendToSelf(MSG_FIRE);
-            }
-        }
-
-        private void s_fire() {
-            if (ball != null && !ball.isRemoved()) {
-                Vec3d ballEye = ball.getEyePos();
-                Vec3d dest    = getLookDest();
-                attackAlongRay(ballEye, dest);
-                ball.discard();
-            }
+            ctx.addSkillExp(.005f);
+            ctx.setCooldown((int) MathUtils.lerpf(20, 10, exp));
             terminate();
         }
 
-        /** Destination 15 blocks in player's look direction (block surface or end). */
-        private Vec3d getLookDest() {
-            Vec3d start = player.getEyePos();
-            Vec3d end   = start.add(player.getRotationVec(1.0f).multiply(DEST_RANGE));
-            BlockHitResult hit = player.getWorld().raycast(new RaycastContext(
-                    start, end, RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE, player));
-            return hit.getType() != HitResult.Type.MISS ? hit.getPos() : end;
+        private float getDamage(float exp) {
+            return MathUtils.lerpf(6, 12, exp);
         }
 
-        private void attackAlongRay(Vec3d from, Vec3d to) {
-            Box box = new Box(
-                Math.min(from.x, to.x) - 1, Math.min(from.y, to.y) - 1, Math.min(from.z, to.z) - 1,
-                Math.max(from.x, to.x) + 1, Math.max(from.y, to.y) + 1, Math.max(from.z, to.z) + 1
-            );
-            List<Entity> candidates = player.getWorld().getOtherEntities(player, box,
-                e -> e.isAlive() && !(e instanceof EntityMdBall));
-            float damage = lerp(6, 12, exp);
-            AbilityContext ctx = AbilityContext.of(player, skill);
-            for (Entity target : candidates) {
-                Vec3d hit = target.getBoundingBox().expand(0.3).raycast(from, to).orElse(null);
-                if (hit != null) {
-                    ctx.attack(target, damage);
-                    break;
-                }
-            }
+    }
+
+    public enum EffectDelegate {
+        Instance;
+
+        EffectDelegate() {}
+
+        /** @StateEventCallback preInit(FMLPreInitializationEvent) */
+        public static void preInit() {
+            NetworkS11n.addDirectInstance(Instance);
         }
 
-        private static float lerp(float a, float b, float t) {
-            return a + (b - a) * Math.max(0, Math.min(1, t));
+        /* @SideOnly(Side.CLIENT) */
+        @Listener(channel = MsgEffect, side = Side.CLIENT)
+        private void onSpawnEffect(EntityMdBall ball) {
+            PlayerEntity player = ball.getSpawner();
+            if (player == null)
+                return;
+            Vec3d dest = Raytrace.getLookingPos(player, Distance).getLeft();
+            EntityMdRaySmall ray = new EntityMdRaySmall(ball.getWorld());
+            ray.setFromTo(ball.getX(), ball.getY() + player.getEyeHeight(EntityPose.STANDING), ball.getZ(), dest.x, dest.y, dest.z);
+            ray.viewOptimize = false;
+            player.getWorld().spawnEntity(ray);
         }
     }
 }

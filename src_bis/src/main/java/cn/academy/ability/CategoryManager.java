@@ -1,63 +1,66 @@
 package cn.academy.ability;
 
+import cn.lambdalib2.util.Debug;
+import com.google.common.collect.ImmutableList;
+
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
- * Manages all registered ability categories.
- *
- * Port notes:
- * - Original used LambdaLib2's registry system via @RegistryMod.
- * - Now uses a simple singleton with explicit register() calls.
- * - finalizeRegistration() must be called during mod init AFTER all categories register.
+ * Handler of all category instances. You must register all the categories here.
+ * @author WeAthFolD
  */
 public class CategoryManager {
 
-    public static final CategoryManager INSTANCE = new CategoryManager();
+    public static CategoryManager INSTANCE = new CategoryManager();
 
-    private final List<Category> categories = new ArrayList<>();
-    private boolean finalized = false;
+    /** FMLPostInitializationEvent callback of the original. */
+    public static void postInit() {
+        INSTANCE.bake();
+    }
+
+    private final List<Category> catList = new ArrayList<>();
+
+    private boolean _baked = false;
 
     private CategoryManager() {}
 
-    /**
-     * Register a category. Must be called before finalizeRegistration().
-     */
-    public void register(Category category) {
-        if (finalized)
-            throw new IllegalStateException("Cannot register categories after finalization");
-        if (getCategory(category.getName()) != null)
-            throw new IllegalArgumentException("Duplicate category: " + category.getName());
-        category.catID = categories.size();
-        categories.add(category);
-    }
-
-    /**
-     * Lock the registry. Called by AcademyCraft.onInitialize() after all mods have registered.
-     */
-    public void finalizeRegistration() {
-        finalized = true;
+    public void register(Category cat) {
+        Debug.require(!_baked, "CategoryManager.registry() can only be called before postInit");
+        catList.add(cat);
     }
 
     public Category getCategory(int id) {
-        if (id < 0 || id >= categories.size())
-            return null;
-        return categories.get(id);
-    }
-
-    public Category getCategory(String name) {
-        for (Category c : categories)
-            if (c.getName().equals(name))
-                return c;
-        return null;
+        return catList.get(id);
     }
 
     public List<Category> getCategories() {
-        return Collections.unmodifiableList(categories);
+        return ImmutableList.copyOf(catList);
     }
 
     public int getCategoryCount() {
-        return categories.size();
+        return catList.size();
     }
+
+    public Category getCategory(String name) {
+        for (Category c : catList) {
+            if (c.getName().equals(name))
+                return c;
+        }
+        return null;
+    }
+
+    private void bake() {
+        _baked = true;
+        // Original: sorted by name. The ids are saved (AbilityData#catID, induction factor metadata): the categories
+        // added by the port come after the original ones so that the original ids stay the same, in their order of
+        // addition (Category#addedOrder) so that a new one never shifts an earlier one.
+        catList.sort(Comparator.comparing((Category c) -> c.addedContent).thenComparingInt((Category c) -> c.addedOrder)
+                .thenComparing(Category::getName));
+        for (int idx = 0; idx < catList.size(); ++idx) {
+            catList.get(idx).catID = idx;
+        }
+    }
+
 }

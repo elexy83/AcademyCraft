@@ -1,1 +1,38 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "academy:item/induction_factor"}}
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "academy:items/factor_electromaster"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "academy:meta": 1
+      },
+      "model": "academy:item/factor_meltdowner"
+    },
+    {
+      "predicate": {
+        "academy:meta": 2
+      },
+      "model": "academy:item/factor_teleporter"
+    },
+    {
+      "predicate": {
+        "academy:meta": 3
+      },
+      "model": "academy:item/factor_vecmanip"
+    },
+    {
+      "predicate": {
+        "academy:meta": 4
+      },
+      "model": "academy:item/factor_mentalout"
+    },
+    {
+      "predicate": {
+        "academy:meta": 5
+      },
+      "model": "academy:item/factor_hydrohand"
+    }
+  ]
+}

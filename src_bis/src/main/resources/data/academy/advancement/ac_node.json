@@ -1,0 +1,19 @@
+{
+  "parent": "academy:phase_generator",
+  "display": {
+    "icon": {
+      "id": "academy:node_basic"
+    },
+    "title": {
+      "translate": "advancements.general.ac_node"
+    },
+    "description": {
+      "translate": "advancements.general.ac_node.desc"
+    }
+  },
+  "criteria": {
+    "ac_node": {
+      "trigger": "academy:ac_node"
+    }
+  }
+}

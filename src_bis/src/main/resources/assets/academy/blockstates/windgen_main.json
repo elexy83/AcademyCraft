@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/windgen_main"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/windgen_main"
+    }
+  }
+}

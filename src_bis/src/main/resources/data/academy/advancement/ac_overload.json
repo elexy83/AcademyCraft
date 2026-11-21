@@ -1,0 +1,19 @@
+{
+  "parent": "academy:ac_learning_skill",
+  "display": {
+    "icon": {
+      "id": "academy:cat_engine"
+    },
+    "title": {
+      "translate": "advancements.general.ac_overload"
+    },
+    "description": {
+      "translate": "advancements.general.ac_overload.desc"
+    }
+  },
+  "criteria": {
+    "ac_overload": {
+      "trigger": "academy:ac_overload"
+    }
+  }
+}

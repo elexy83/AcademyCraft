@@ -1,11 +1,13 @@
 package cn.academy.terminal;
 
+import com.google.common.collect.ImmutableList;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public class AppRegistry {
 
-    private static final List<App> appList = new ArrayList<>();
+    private static List<App> appList = new ArrayList<>();
 
     public static void register(App app) {
         appList.add(app);
@@ -13,10 +15,7 @@ public class AppRegistry {
     }
 
     public static App get(int id) {
-        if (id >= 0 && id < appList.size()) {
-            return appList.get(id);
-        }
-        return null;
+        return appList.get(id);
     }
 
     public static App getByName(String name) {
@@ -32,7 +31,7 @@ public class AppRegistry {
     }
 
     public static List<App> enumeration() {
-        return new ArrayList<>(appList);
+        return ImmutableList.copyOf(appList);
     }
 
     private AppRegistry() {}

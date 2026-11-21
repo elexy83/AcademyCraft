@@ -1,20 +1,46 @@
 package cn.academy.entity;
 
-import net.minecraft.entity.player.PlayerEntity;
+import cn.lambdalib2.util.ViewOptimize;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * Interface for ray/beam visual entities. Used by renderers.
- * Original: IRay.java (Forge 1.12.2) — dropped LambdaLib2 ViewOptimize dependency.
+ * States used in RenderRay classes.
+ * The view direction of the ray is determined by the rotationYaw and rotationPitch.
+ * @author WeAthFolD
  */
-public interface IRay {
+public interface IRay extends ViewOptimize.IAssociatePlayer {
+    
     void onRenderTick();
+    
     Vec3d getRayPosition();
+    
+    /**
+     * @return If this ray is spawned at player's hand and need to be treated differently for 1st and 3rd person
+     */
     boolean needsViewOptimize();
+    
     double getLength();
+    
+    //---Advanced parameters
+    /**
+     * @return An alpha multiplyer. Can be used for blend out.
+     */
     double getAlpha();
+    
+    /**
+     * @return The alpha multiplyer of the glow texture.
+     */
     double getGlowAlpha();
+    
+    /**
+     * Get the advance distance of the ray starting point. Can be used for blend out.
+     */
     double getStartFix();
-    double getWidth();
-    PlayerEntity getPlayer();
+    
+    /**
+     * Get the current ray width multiplyer. Used for blending
+     * (getWidth in 1.12: renamed, 1.21's Entity has a final getWidth())
+     */
+    double getRayWidth();
+    
 }

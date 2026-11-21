@@ -1,0 +1,34 @@
+{
+  "replace": false,
+  "values": [
+    "academy:ability_interferer",
+    "academy:cat_engine",
+    "academy:constraint_metal",
+    "academy:crystal_ore",
+    "academy:dev_advanced",
+    "academy:dev_normal",
+    "academy:exterior_vat",
+    "academy:imag_fusor",
+    "academy:imagsil_ore",
+    "academy:machine_frame",
+    "academy:matrix",
+    "academy:metal_former",
+    "academy:node_advanced",
+    "academy:node_basic",
+    "academy:node_standard",
+    "academy:phase_gen",
+    "academy:reso_ore",
+    "academy:solar_gen",
+    "academy:windgen_base",
+    "academy:windgen_main",
+    "academy:windgen_pillar",
+    {
+      "id": "academy:eu_input",
+      "required": false
+    },
+    {
+      "id": "academy:eu_output",
+      "required": false
+    }
+  ]
+}

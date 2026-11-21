@@ -1,66 +1,154 @@
 package cn.academy.block.tileentity;
 
-import cn.academy.ACBlockEntities;
+import cn.academy.ACItems;
+import cn.academy.block.ACTileEntities;
 import cn.academy.energy.api.block.IWirelessMatrix;
+import cn.academy.item.ItemMeta;
+import cn.lambdalib2.multiblock.IMultiTile;
+import cn.lambdalib2.multiblock.InfoBlockMulti;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.TargetPoints;
+import cn.lambdalib2.util.ITickable;
+import cn.lambdalib2.util.Side;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.listener.ClientPlayPacketListener;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
-import org.jetbrains.annotations.Nullable;
 
 /**
- * Energy Matrix tile entity — manages a wireless energy network.
- * Literal port.
+ * @author WeAthFolD
+ * <p>
+ * 1.21: getRenderBoundingBox (the multi block's bounds) is replaced by RenderBlockMulti#rendersOutsideBoundingBox.
  */
-public class TileMatrix extends BlockEntity implements IWirelessMatrix {
+public class TileMatrix extends TileInventory implements IWirelessMatrix, IMultiTile, ITickable {
 
-    private String ssid = "AcademyCraft Network";
-    private String password = "";
+    // Client-only for display
+    public int plateCount;
+
+    int updateTicker;
+
+    private String placerName = "";
 
     public TileMatrix(BlockPos pos, BlockState state) {
-        super(ACBlockEntities.MATRIX, pos, state);
-    }
-
-    public void tick(World world, BlockPos pos, BlockState state) {
-        // Energy network ticking handled by WirelessSystem
-    }
-
-    @Override public String getSsid()         { return ssid; }
-    @Override public double getBandwidth()    { return 500; }
-    @Override public int    getCapacity()     { return 10; }
-    @Override public double getRange()        { return 20; }
-    @Override public String getNodePassword() { return password; }
-
-    public void setSsid(String s)         { this.ssid = s; }
-    public void setPassword(String p)     { this.password = p; }
-
-    @Override
-    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
-        super.writeNbt(tag, registries);
-        tag.putString("ssid", ssid);
-        tag.putString("password", password);
+        super(ACTileEntities.MATRIX, pos, state, "wireless_matrix", 4);
     }
 
     @Override
-    protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
-        super.readNbt(tag, registries);
-        ssid = tag.getString("ssid");
-        password = tag.getString("password");
+    public boolean isValid(int slot, ItemStack stack) {
+        if(stack.isEmpty())
+            return false;
+        if (0 <= slot && slot <= 2) {
+            return stack.getItem() == ACItems.constraint_plate;
+        } else if (slot == 3) {
+            return stack.getItem() == ACItems.mat_core;
+        } else {
+            return false;
+        }
     }
 
-    @Nullable @Override
-    public Packet<ClientPlayPacketListener> toUpdatePacket() {
-        return BlockEntityUpdateS2CPacket.create(this);
+    //InfoBlockMulti delegation
+    InfoBlockMulti info = new InfoBlockMulti(this);
+
+    public void setPlacer(PlayerEntity player) {
+        placerName = player.getName().getString();
+    }
+
+    public String getPlacerName() {
+        return placerName;
     }
 
     @Override
-    public NbtCompound toInitialChunkDataNbt(RegistryWrapper.WrapperLookup registries) {
-        return createNbt(registries);
+    public void update() {
+        info.update();
+
+        if(info.getSubID() == 0) {
+            if(!getWorld().isClient && ++updateTicker == 15) {
+                updateTicker = 0;
+                this.sync();
+            }
+        }
+    }
+
+    @Override
+    public InfoBlockMulti getBlockInfo() {
+        return info;
+    }
+
+    @Override
+    public void setBlockInfo(InfoBlockMulti i) {
+        info = i;
+    }
+
+    @Override
+    protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+        super.readNbt(nbt, registries);
+        info = new InfoBlockMulti(this, nbt);
+
+        placerName = nbt.getString("placer");
+    }
+
+    @Override
+    protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+        super.writeNbt(nbt, registries);
+        info.save(nbt);
+
+        nbt.putString("placer", placerName);
+    }
+
+    @Override
+    public int getMaxCountPerStack() {
+        return 1;
+    }
+
+    //WEN
+    /**
+     * Server only.
+     */
+    public int getPlateCount() {
+        int count = 0;
+        for(int i = 0; i < 3; ++i) {
+            if(!this.getStack(i).isEmpty())
+                count++;
+        }
+        return count;
+    }
+
+    public int getCoreLevel() {
+        ItemStack stack = getStack(3);
+        return stack.isEmpty() ? 0 : ItemMeta.get(stack) + 1;
+    }
+
+    @Override
+    public int getCapacity() {
+        return isWorking() ? 8 * getCoreLevel() : 0;
+    }
+
+    @Override
+    public double getBandwidth() {
+        int L = getCoreLevel();
+        return isWorking() ? L * L * 60 : 0;
+    }
+
+    @Override
+    public double getRange() {
+        return isWorking() ? 24 * Math.sqrt(getCoreLevel()) : 0;
+    }
+
+    private boolean isWorking() {
+        return getCoreLevel() > 0 && getPlateCount() == 3;
+    }
+
+    private void sync() {
+        NetworkMessage.sendToAllAround(
+                TargetPoints.convert(this, 25),
+                this, "sync", getPlateCount(), placerName);
+    }
+
+    @NetworkMessage.Listener(channel="sync", side=Side.CLIENT)
+    private void hSync(int plateCount2, String placerName2) {
+        plateCount = plateCount2;
+        placerName = placerName2;
     }
 }

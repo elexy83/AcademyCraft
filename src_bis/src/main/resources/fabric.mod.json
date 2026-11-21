@@ -15,7 +15,7 @@
     "sources": "https://github.com/LovelyCatHyt/AcademyCraft"
   },
   "license": "LGPL-2.1",
-  "icon": "assets/academy/icon.png",
+  "icon": "logo.png",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -24,11 +24,12 @@
     "client": [
       "cn.academy.AcademyCraftClient"
     ],
-    "fabric-datagen": [
-      "cn.academy.datagen.ACDataGenerator"
+    "jei_mod_plugin": [
+      "cn.academy.support.jei.SubModule"
     ]
   },
   "mixins": [
+    "lambdalib2.mixins.json",
     "academy.mixins.json",
     {
       "config": "academy.client.mixins.json",

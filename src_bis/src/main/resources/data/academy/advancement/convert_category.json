@@ -1,0 +1,19 @@
+{
+  "parent": "academy:getting_factor",
+  "display": {
+    "icon": {
+      "id": "academy:magnetic_coil"
+    },
+    "title": {
+      "translate": "advancements.general.convert_category"
+    },
+    "description": {
+      "translate": "advancements.general.convert_category.desc"
+    }
+  },
+  "criteria": {
+    "convert_category": {
+      "trigger": "academy:convert_category"
+    }
+  }
+}

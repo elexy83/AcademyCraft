@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/cat_engine"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/cat_engine"
+    }
+  }
+}

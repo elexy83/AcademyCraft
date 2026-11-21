@@ -1,153 +1,284 @@
 package cn.academy.energy.impl;
 
 import cn.academy.AcademyCraft;
-import cn.academy.energy.api.block.IWirelessGenerator;
 import cn.academy.energy.api.block.IWirelessMatrix;
 import cn.academy.energy.api.block.IWirelessNode;
-import cn.academy.energy.api.block.IWirelessReceiver;
-import net.minecraft.util.math.BlockPos;
+import cn.academy.energy.impl.VBlocks.VWMatrix;
+import cn.academy.energy.impl.VBlocks.VWNode;
+import cn.lambdalib2.util.MathUtils;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.world.World;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedList;
+import java.util.List;
+
+//import cn.lambdalib2.util.MathUtils;
 
 /**
- * Literal port of original AcademyCraft WirelessNet (balancing algorithm).
+ * @author WeAthFolD
  */
 public class WirelessNet {
 
+    private static final int UPDATE_INTERVAL = 40;
     private static final double BUFFER_MAX = 2000;
 
-    public final String ssid;
+    private final WiWorldData data;
+    World world;
+
+    private List<VWNode> nodes = new LinkedList<>();
+
+    private List<VWNode> toRemoveNodes = new ArrayList<>();
+
+    private VWMatrix matrix;
+
+    private String ssid;
     private String password;
-    private double buffer = 0;
 
-    private final List<BlockPos> nodePositions = new ArrayList<>();
-    private final Map<BlockPos, List<BlockPos>> generators = new HashMap<>();
-    private final Map<BlockPos, List<BlockPos>> receivers = new HashMap<>();
+    private double buffer;
 
-    private BlockPos matrixPos;
-    private World world;
+    private int aliveUpdateCounter = UPDATE_INTERVAL;
 
-    public WirelessNet(String ssid, String password) {
+    private boolean disposed = false;
+
+    WirelessNet(WiWorldData data, VWMatrix matrix, String ssid, String pass) {
+        this.data = data;
+
+        this.matrix = matrix;
+
         this.ssid = ssid;
-        this.password = password;
+        this.password = pass;
     }
 
-    public void setWorld(World world) { this.world = world; }
+    WirelessNet(WiWorldData data, NbtCompound tag) {
+        this.data = data;
 
-    public boolean addNode(IWirelessNode node, String pwd) {
-        if (!password.isEmpty() && !password.equals(pwd)) return false;
-        BlockPos pos = node.getBlockPos2();
-        if (!nodePositions.contains(pos)) {
-            nodePositions.add(pos);
-            generators.put(pos, new ArrayList<>());
-            receivers.put(pos, new ArrayList<>());
+        //Load the matrix
+        matrix = new VWMatrix(tag.getCompound("matrix"));
+
+        //Load the info
+        ssid = tag.getString("ssid");
+        password = tag.getString("password");
+        buffer = tag.getDouble("buffer");
+
+        //Load the node list
+        NbtList list = tag.getList("list", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < list.size(); ++i) {
+            doAddNode(new VWNode(list.getCompound(i)));
         }
+
+        debug("Loading " + ssid + " from NBT, " + list.size() + " nodes.");
+    }
+
+    NbtCompound toNBT() {
+        NbtCompound tag = new NbtCompound();
+        tag.put("matrix", matrix.toNBT());
+        tag.putString("ssid", ssid);
+        tag.putString("password", password);
+        tag.putDouble("buffer", buffer);
+
+        NbtList list = new NbtList();
+        for (VWNode vn : nodes) {
+            if (!vn.isLoaded(world) || vn.get(world) != null) {
+                list.add(vn.toNBT());
+            }
+        }
+        tag.put("list", list);
+
+        debug(ssid + " toNBT()");
+
+        return tag;
+    }
+
+    public String getSSID() {
+        return ssid;
+    }
+
+    public void setSSID(String ssid) {
+        this.ssid = ssid;
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public boolean resetPassword(String np) {
+        password = np;
         return true;
     }
 
-    public void removeNode(IWirelessNode node) {
-        BlockPos pos = node.getBlockPos2();
-        nodePositions.remove(pos);
-        generators.remove(pos);
-        receivers.remove(pos);
+    public boolean isDisposed() {
+        return disposed;
     }
 
-    public void tick() {
-        if (world == null) return;
-        
-        IWirelessMatrix matrix = getMatrix();
-        if (matrix == null) return;
+    public int getLoad() {
+        return nodes.size();
+    }
 
-        // 1. Balance nodes (Original Algorithm)
-        List<IWirelessNode> activeNodes = new ArrayList<>();
-        double sum = 0, maxSum = 0;
-        
-        Collections.shuffle(nodePositions);
-        for (BlockPos pos : new ArrayList<>(nodePositions)) {
-            var be = world.getBlockEntity(pos);
-            if (be instanceof IWirelessNode node) {
-                activeNodes.add(node);
-                sum += node.getEnergy();
-                maxSum += node.getMaxEnergy();
+    public int getCapacity() {
+        World world = data.world;
+        IWirelessMatrix imat = matrix.get(world);
+        return imat == null ? 0 : imat.getCapacity();
+    }
+
+    public IWirelessMatrix getMatrix() {
+        return matrix.get(world);
+    }
+
+    /**
+     * Dispose (a.k.a. destroy) this network and unlink all its linked nodes.
+     */
+    void dispose() {
+        disposed = true;
+    }
+
+    boolean addNode(VWNode node, String password) {
+        if (!password.equals(this.password))
+            return false;
+        if (getLoad() >= getCapacity())
+            return false;
+
+        IWirelessMatrix imat = matrix.get(world);
+        if (imat == null) {
+            return false;
+        }
+
+        double r = imat.getRange();
+        if (node.distSq(matrix) > r * r)
+            return false;
+
+        WiWorldData data = getWorldData();
+
+        //Check if this node is previously added
+        WirelessNet other = data.getNetwork(node.get(world));
+        if (other != null) {
+            other.removeNode(node);
+        }
+
+        doAddNode(node);
+
+        return true;
+    }
+
+    boolean validate() {
+        if (matrix.isLoaded(world)) {
+            IWirelessMatrix mat = matrix.get(world);
+            if (mat == null) {
+                disposed = true;
             }
         }
 
-        if (maxSum > 0) {
-            double percent = sum / maxSum;
-            double transferLeft = matrix.getBandwidth();
-            
-            for (IWirelessNode node : activeNodes) {
-                double cur = node.getEnergy();
-                double targ = node.getMaxEnergy() * percent;
-                double delta = targ - cur;
-                
-                // Limit by node bandwidth and matrix bandwidth
-                delta = Math.signum(delta) * Math.min(Math.abs(delta), Math.min(transferLeft, node.getBandwidth()));
-                
-                // Buffer constraint
-                if (buffer + delta > BUFFER_MAX) delta = BUFFER_MAX - buffer;
-                else if (buffer + delta < 0) delta = -buffer;
-                
-                transferLeft -= Math.abs(delta);
-                buffer += delta;
-                node.setEnergy(cur + delta);
-                
-                if (transferLeft <= 0) break;
-            }
+        return !disposed;
+    }
+
+    boolean isInRange(int x, int y, int z) {
+        IWirelessMatrix imat = matrix.get(world);
+        if (imat == null) {
+            return false;
         }
 
-        // 2. Local device transfers (Generators and Receivers)
-        for (IWirelessNode node : activeNodes) {
-            tickNodeLocal(node);
+        double r = imat.getRange();
+        return MathUtils.distanceSq(x, y, z, matrix.x, matrix.y, matrix.z) <= r * r;
+    }
+
+    private void doAddNode(VWNode node) {
+        //Really add
+        WiWorldData data = getWorldData();
+        nodes.add(node);
+        data.netLookup.put(node, this);
+    }
+
+    void removeNode(VWNode node) {
+        debug("Removing " + node + " from " + ssid);
+        toRemoveNodes.add(node);
+    }
+
+    void onCreate(WiWorldData data) {
+        data.netLookup.put(matrix, this);
+    }
+
+    void onCleanup(WiWorldData data) {
+        data.netLookup.remove(ssid);
+        data.netLookup.remove(matrix);
+
+        for (VWNode n : nodes) {
+            data.netLookup.remove(n);
         }
     }
 
-    private void tickNodeLocal(IWirelessNode node) {
-        BlockPos nPos = node.getBlockPos2();
-        
-        // Generators -> Node
-        List<BlockPos> gens = generators.getOrDefault(nPos, Collections.emptyList());
-        for (BlockPos gPos : new ArrayList<>(gens)) {
-            var be = world.getBlockEntity(gPos);
-            if (be instanceof IWirelessGenerator gen) {
-                double space = node.getMaxEnergy() - node.getEnergy();
-                double amount = Math.min(gen.getBandwidth(), space);
-                if (amount > 0) {
-                    double pulled = gen.pullEnergy(amount);
-                    node.setEnergy(node.getEnergy() + pulled);
+    private WiWorldData getWorldData() {
+        return data;
+    }
+
+    void tick() {
+        validate();
+
+        if (matrix.isLoaded(world)) {
+            // Check whether the matrix is valid. The matrix is ALWAYS loaded.
+            IWirelessMatrix imat = matrix.get(world);
+            if (imat == null) {
+                debug("WirelessNet with SSID " + ssid + " matrix destoryed, removing");
+                dispose();
+            } else {
+                // Balance.
+                // Shuffle in order to not balance one node all the time
+                // Maybe a bit of slow?
+                Collections.shuffle(nodes);
+
+                double sum = 0, maxSum = 0;
+                for (VWNode vn : nodes) {
+                    if (vn.isLoaded(world)) {
+                        IWirelessNode node = vn.get(world);
+                        if (node == null) {
+                            removeNode(vn);
+                        } else {
+                            sum += node.getEnergy();
+                            maxSum += node.getMaxEnergy();
+                        }
+                    }
+                }
+
+                // Remove nodes
+                data.netLookup.keySet().removeAll(toRemoveNodes);
+                nodes.removeAll(toRemoveNodes);
+                toRemoveNodes.clear();
+
+                double percent = sum / maxSum;
+                double transferLeft = imat.getBandwidth();
+                // Loop through and calc
+                for (VWNode vn : nodes) {
+                    if (vn.isLoaded(world)) {
+                        IWirelessNode node = vn.get(world);
+
+                        double cur = node.getEnergy();
+                        double targ = node.getMaxEnergy() * percent;
+
+                        double delta = targ - cur;
+                        delta = Math.signum(delta) * Math.min(Math.abs(delta), Math.min(transferLeft, node.getBandwidth()));
+
+                        if (buffer + delta > BUFFER_MAX) {
+                            delta = BUFFER_MAX - buffer;
+                        } else if (buffer + delta < 0) {
+                            delta = -buffer;
+                        }
+
+                        transferLeft -= Math.abs(delta);
+                        buffer += delta;
+                        node.setEnergy(cur + delta);
+
+                        if (transferLeft == 0)
+                            break;
+                    }
                 }
             }
         }
-
-        // Node -> Receivers
-        List<BlockPos> recs = receivers.getOrDefault(nPos, Collections.emptyList());
-        for (BlockPos rPos : new ArrayList<>(recs)) {
-            var be = world.getBlockEntity(rPos);
-            if (be instanceof IWirelessReceiver rec) {
-                double available = node.getEnergy();
-                double needed = Math.min(rec.getMaxReceive() - rec.getCurrentEnergy(), node.getBandwidth());
-                double transfer = Math.min(available, needed);
-                if (transfer > 0) {
-                    rec.receiveEnergy(transfer);
-                    node.setEnergy(node.getEnergy() - transfer);
-                }
-            }
-        }
     }
 
-    private IWirelessMatrix getMatrix() {
-        if (matrixPos == null) return null;
-        var be = world.getBlockEntity(matrixPos);
-        return be instanceof IWirelessMatrix m ? m : null;
+    private void debug(Object msg) {
+        if (AcademyCraft.DEBUG_MODE)
+            AcademyCraft.log.info("WN:" + msg);
     }
 
-    public void setMatrixPos(BlockPos pos) { this.matrixPos = pos; }
-    public String getPassword() { return password; }
-    public double getBuffer() { return buffer; }
-    public void setBuffer(double b) { this.buffer = b; }
-    
-    public List<BlockPos> getNodePositions() { return nodePositions; }
-    public Map<BlockPos, List<BlockPos>> getGenerators() { return generators; }
-    public Map<BlockPos, List<BlockPos>> getReceivers() { return receivers; }
 }

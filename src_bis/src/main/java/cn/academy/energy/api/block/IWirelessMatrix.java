@@ -1,11 +1,24 @@
 package cn.academy.energy.api.block;
 
 /**
- * Interface for the Energy Matrix tile entity.
+ * Information providing interface of a wireless matrix.
+ * @author WeathFolD
  */
-public interface IWirelessMatrix extends IWirelessUser {
-    String getSsid();
+public interface IWirelessMatrix extends IWirelessTile {
+    
+    /**
+     * @return How many nodes it can hold
+     */
+    int getCapacity();
+    
+    /**
+     * @return How much energy allowed to balance between nodes each tick
+     */
     double getBandwidth();
-    int    getCapacity();
+    
+    /**
+     * @return the max range that this matrix can reach
+     */
     double getRange();
+
 }

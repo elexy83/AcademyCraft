@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "academy:constraint_metal",
+    "academy:exterior_vat",
+    "academy:imag_fusor",
+    "academy:metal_former",
+    "academy:node_advanced",
+    "academy:node_basic",
+    "academy:node_standard",
+    "academy:phase_gen",
+    "academy:solar_gen"
+  ]
+}

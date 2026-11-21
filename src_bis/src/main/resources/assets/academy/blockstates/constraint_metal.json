@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/constraint_metal"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/constraint_metal"
+    }
+  }
+}

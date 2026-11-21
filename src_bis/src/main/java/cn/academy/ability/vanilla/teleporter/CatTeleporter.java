@@ -8,24 +8,24 @@ import cn.academy.ability.vanilla.teleporter.passiveskill.SpaceFluctuation;
 import cn.academy.ability.vanilla.teleporter.skill.*;
 
 /**
- * Teleporter ability category — teleportation skills from threatening-tp up to flashing.
- * Original: CatTeleporter.java (Forge 1.12.2)
+ * @author WeAthFolD
  */
 public class CatTeleporter extends Category {
 
     public static final Skill
-        dimFolding   = DimFoldingTheorem.INSTANCE,
-        spaceFluct   = SpaceFluctuation.INSTANCE,
-        markTP       = MarkTeleport.INSTANCE,
-        locTP        = LocationTeleport.INSTANCE,
-        penetrateTP  = PenetrateTeleport.INSTANCE,
-        threateningTP= ThreateningTeleport.INSTANCE,
-        shiftTP      = ShiftTeleport.INSTANCE,
-        fleshRipping = FleshRipping.INSTANCE,
-        flashing     = Flashing.INSTANCE;
+        dimFolding = DimFoldingTheorem.instance,
+        spaceFluct = SpaceFluctuation.instance,
+        markTP = MarkTeleport.INSTANCE,
+        locTP = LocationTeleport.INSTANCE,
+        penetrateTP = PenetrateTeleport.instance,
+        threateningTP = ThreateningTeleport.instance,
+        shiftTP = ShiftTeleport.instance,
+        fleshRipping = FleshRipping.instance,
+        flashing = Flashing.instance;
 
     public CatTeleporter() {
         super("teleporter");
+
         setColorStyle(164, 164, 164, 145);
 
         threateningTP.setPosition(14, 42);
@@ -38,24 +38,18 @@ public class CatTeleporter extends Category {
         spaceFluct.setPosition(160, 80);
         flashing.setPosition(220, 20);
 
-        // Lv1
-        addSkill(threateningTP);
-        addSkill(dimFolding);
-        // Lv2
-        addSkill(penetrateTP);
-        addSkill(markTP);
-        // Lv3
-        addSkill(fleshRipping);
-        addSkill(locTP);
-        // Lv4
-        addSkill(shiftTP);
-        addSkill(spaceFluct);
-        // Lv5
-        addSkill(flashing);
+        this.addSkill(threateningTP);
+        this.addSkill(dimFolding);
+        this.addSkill(penetrateTP);
+        this.addSkill(markTP);
+        this.addSkill(fleshRipping);
+        this.addSkill(locTP);
+        this.addSkill(shiftTP);
+        this.addSkill(spaceFluct);
+        this.addSkill(flashing);
 
         VanillaCategories.addGenericSkills(this);
 
-        // Deps
         dimFolding.setParent(threateningTP, 0.2f);
         penetrateTP.setParent(threateningTP, 0.5f);
         markTP.setParent(threateningTP, 0.4f);
@@ -67,4 +61,5 @@ public class CatTeleporter extends Category {
         spaceFluct.setParent(shiftTP, 0.0f);
         flashing.setParent(shiftTP, 0.8f);
     }
+
 }

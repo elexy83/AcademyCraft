@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/reso_ore"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/reso_ore"
+    }
+  }
+}

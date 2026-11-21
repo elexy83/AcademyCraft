@@ -1,55 +1,54 @@
 package cn.academy.block.tileentity;
 
-import cn.academy.ACBlockEntities;
-import cn.academy.datapart.CPData;
+import cn.academy.block.ACTileEntities;
+import cn.lambdalib2.util.TickScheduler;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
-import java.util.List;
 
 /**
- * Cat Engine tile entity.
- * Applies a CP bonus to nearby players when powered.
- * Radius: 8 blocks. CP bonus: +50 to maxCP.
- * TODO: requires energy input (connected to wireless network).
+ * Cat Engine!
+ * @author WeAthFolD
  */
-public class TileCatEngine extends BlockEntity {
+public class TileCatEngine extends TileGeneratorBase {
 
-    private static final double RADIUS = 8.0;
-    private static final float CP_BONUS = 50.0f;
+    private final TickScheduler scheduler = new TickScheduler();
+
+    // Sync
+    int syncTicker;
+
+    // Intrusive render parameters
+    public double thisTickGen;
+    public double rotation;
+    public long lastRender;
 
     public TileCatEngine(BlockPos pos, BlockState state) {
-        super(ACBlockEntities.CAT_ENGINE, pos, state);
-    }
-
-    public void tick(World world, BlockPos pos, BlockState state) {
-        if (world.isClient || world.getTime() % 20 != 0) return;
-
-        List<PlayerEntity> nearby = world.getEntitiesByClass(
-                PlayerEntity.class,
-                new net.minecraft.util.math.Box(pos).expand(RADIUS),
-                p -> true);
-
-        for (PlayerEntity player : nearby) {
-            CPData cpData = CPData.get(player);
-            cpData.addInterf("cat_engine_" + pos.toShortString(),
-                    () -> world.getBlockEntity(pos) instanceof TileCatEngine);
-            // TODO: actually give CP bonus (addMaxCP), not interference
-        }
+        super(ACTileEntities.CAT_ENGINE, pos, state, "infinite_generator", 0, 2000, 200);
     }
 
     @Override
-    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
+    public void update() {
+        super.update();
+        scheduler.runTick();
+    }
+
+    @Override
+    public double getGeneration(double required) {
+        return (thisTickGen = Math.min(required, 500));
+    }
+
+    @Override
+    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries)
+    {
         super.writeNbt(tag, registries);
+        tag.putDouble("tickGen", thisTickGen);
     }
 
     @Override
-    protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
+    protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries)
+    {
         super.readNbt(tag, registries);
+        thisTickGen = tag.getDouble("tickGen");
     }
 }

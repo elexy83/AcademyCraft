@@ -1,1 +1,3 @@
-{"parent": "academy:block/node_standard"}
+{
+  "parent": "academy:block/node_standard_inventory"
+}

@@ -1,29 +1,55 @@
 package cn.academy.entity;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.academy.client.render.util.SubArc;
+import cn.lambdalib2.util.RandUtils;
+import cn.lambdalib2.util.entityx.EntityCallback;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * Short arc burst effect played when Body Intensify activates.
- * Generates arc pulses at different heights in quick succession.
- * Original: EntityIntensifyEffect.java (Forge 1.12.2)
+ * The arcs climbing up the player when Body Intensify activates (client only).
+ * @author WeAthFolD
  */
 public class EntityIntensifyEffect extends EntitySurroundArc {
 
-    public EntityIntensifyEffect(EntityType<?> type, World world) {
+    public EntityIntensifyEffect(EntityType<? extends EntityIntensifyEffect> type, World world) {
         super(type, world);
-        setArcType(ArcType.THIN);
+    }
+
+    public EntityIntensifyEffect(PlayerEntity player) {
+        super(ACEntities.INTENSIFY_EFFECT, player, 1.3);
+        this.setArcType(ArcType.THIN);
+        initEvents();
+    }
+
+    private void initEvents() {
+        genAtHt(2, 0);
+        genAtHt(1.8, 1);
+        genAtHt(1.5, 3);
+        genAtHt(1, 4);
+        genAtHt(0.5, 6);
+        genAtHt(0, 7);
+        genAtHt(-0.1, 8);
+
         this.life = 15;
     }
 
-    public EntityIntensifyEffect(EntityType<?> type, PlayerEntity player) {
-        super(type, player);
-        setArcType(ArcType.THIN);
-        this.life = 15;
-        // TODO: schedule arc pulses at heights [2, 1.8, 1.5, 1, 0.5, 0, -0.1]
-        // once ArcFactory is ported (see EntitySurroundArc TODO)
+    @Override
+    protected void doGenerate() {}
+
+    private void genAtHt(double ht, int after) {
+        this.executeAfter((EntityCallback<EntityIntensifyEffect>) target -> {
+            int gen = RandUtils.rangei(3, 4);
+            while (gen-- > 0) {
+                double phi = RandUtils.ranged(0.5, 0.6);
+                double theta = RandUtils.ranged(0, Math.PI * 2);
+                SubArc arc = arcHandler.generateAt(
+                    new Vec3d(phi * Math.sin(theta), ht, phi * Math.cos(theta)));
+                arc.life = 3;
+            }
+        }, after);
     }
+
 }

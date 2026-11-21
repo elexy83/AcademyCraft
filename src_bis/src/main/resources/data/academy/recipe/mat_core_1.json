@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "A",
+    "B",
+    "C"
+  ],
+  "key": {
+    "A": {
+      "item": "academy:reso_crystal"
+    },
+    "B": {
+      "item": "academy:crystal_normal"
+    },
+    "C": {
+      "base": {
+        "item": "academy:mat_core"
+      },
+      "components": {
+        "!academy:meta": {}
+      },
+      "fabric:type": "fabric:components"
+    }
+  },
+  "result": {
+    "id": "academy:mat_core",
+    "count": 1,
+    "components": {
+      "academy:meta": 1
+    }
+  }
+}

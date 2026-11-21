@@ -1,1 +1,6 @@
-{"parent": "minecraft:block/cube_all", "textures": {"all": "academy:block/cat_engine"}}
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "academy:blocks/cat_engine"
+  }
+}

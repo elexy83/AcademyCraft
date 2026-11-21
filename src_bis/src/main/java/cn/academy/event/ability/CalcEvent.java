@@ -1,92 +1,88 @@
 package cn.academy.event.ability;
 
 import cn.academy.ability.Skill;
-import net.fabricmc.fabric.api.event.Event;
-import net.fabricmc.fabric.api.event.EventFactory;
+import cn.lambdalib2.event.Event;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import cn.lambdalib2.event.MinecraftForge;
 
-/**
- * Port of the original CalcEvent system.
- * Allows modifying calculation results (e.g., CP/Overload limits, damage) via callbacks.
- */
-public class CalcEvent<T> {
+public class CalcEvent<T> extends Event {
+
+    /**
+     * Post the specified event to the event bus and returns the result.
+     *  A fast and common routine to perform calculation.
+     */
+    public static <T> T calc(CalcEvent<T> evt) {
+        MinecraftForge.EVENT_BUS.post(evt);
+        return evt.value;
+    }
 
     public T value;
 
     public CalcEvent(T initial) {
-        this.value = initial;
+        value = initial;
     }
 
     public static class PlayerCalcEvent<T> extends CalcEvent<T> {
+
         public final PlayerEntity player;
 
-        public PlayerCalcEvent(PlayerEntity player, T initial) {
+        public PlayerCalcEvent(PlayerEntity _player, T initial) {
             super(initial);
-            this.player = player;
+            player = _player;
+        }
+
+    }
+
+    public static class MaxCP extends PlayerCalcEvent<Float> {
+        public MaxCP(PlayerEntity player, float initial) {
+            super(player, initial);
         }
     }
 
-    // --- Specific Event Definitions ---
-
-    public static final Event<MaxCPCallback> MAX_CP = EventFactory.createArrayBacked(MaxCPCallback.class,
-            callbacks -> event -> { for (MaxCPCallback c : callbacks) c.onCalc(event); });
-
-    public interface MaxCPCallback { void onCalc(MaxCP event); }
-
-    public static class MaxCP extends PlayerCalcEvent<Float> {
-        public MaxCP(PlayerEntity player, float initial) { super(player, initial); }
-        public float calc() { MAX_CP.invoker().onCalc(this); return value; }
-    }
-
-
-    public static final Event<CPRecoverSpeedCallback> CP_RECOVER_SPEED = EventFactory.createArrayBacked(CPRecoverSpeedCallback.class,
-            callbacks -> event -> { for (CPRecoverSpeedCallback c : callbacks) c.onCalc(event); });
-
-    public interface CPRecoverSpeedCallback { void onCalc(CPRecoverSpeed event); }
-
     public static class CPRecoverSpeed extends PlayerCalcEvent<Float> {
-        public CPRecoverSpeed(PlayerEntity player, float initial) { super(player, initial); }
-        public float calc() { CP_RECOVER_SPEED.invoker().onCalc(this); return value; }
+        public CPRecoverSpeed(PlayerEntity player, float initial) {
+            super(player, initial);
+        }
     }
-
-
-    public static final Event<OverloadRecoverSpeedCallback> OVERLOAD_RECOVER_SPEED = EventFactory.createArrayBacked(OverloadRecoverSpeedCallback.class,
-            callbacks -> event -> { for (OverloadRecoverSpeedCallback c : callbacks) c.onCalc(event); });
-
-    public interface OverloadRecoverSpeedCallback { void onCalc(OverloadRecoverSpeed event); }
 
     public static class OverloadRecoverSpeed extends PlayerCalcEvent<Float> {
-        public OverloadRecoverSpeed(PlayerEntity player, float initial) { super(player, initial); }
-        public float calc() { OVERLOAD_RECOVER_SPEED.invoker().onCalc(this); return value; }
+        public OverloadRecoverSpeed(PlayerEntity player, float initial) {
+            super(player, initial);
+        }
     }
-
-
-    public static final Event<MaxOverloadCallback> MAX_OVERLOAD = EventFactory.createArrayBacked(MaxOverloadCallback.class,
-            callbacks -> event -> { for (MaxOverloadCallback c : callbacks) c.onCalc(event); });
-
-    public interface MaxOverloadCallback { void onCalc(MaxOverload event); }
 
     public static class MaxOverload extends PlayerCalcEvent<Float> {
-        public MaxOverload(PlayerEntity player, float initial) { super(player, initial); }
-        public float calc() { MAX_OVERLOAD.invoker().onCalc(this); return value; }
+        public MaxOverload(PlayerEntity player, float initial) {
+            super(player, initial);
+        }
     }
 
-
-    public static final Event<SkillAttackCallback> SKILL_ATTACK = EventFactory.createArrayBacked(SkillAttackCallback.class,
-            callbacks -> event -> { for (SkillAttackCallback c : callbacks) c.onCalc(event); });
-
-    public interface SkillAttackCallback { void onCalc(SkillAttack event); }
-
     public static class SkillAttack extends PlayerCalcEvent<Float> {
+
         public final Skill skill;
         public final Entity target;
 
-        public SkillAttack(PlayerEntity player, Skill skill, Entity target, float initial) {
+        public SkillAttack(PlayerEntity player, Skill _skill, Entity _target, float initial) {
             super(player, initial);
-            this.skill = skill;
-            this.target = target;
+            skill = _skill;
+            target = _target;
         }
-        public float calc() { SKILL_ATTACK.invoker().onCalc(this); return value; }
+
     }
+
+    public static class SkillPerform extends AbilityEvent {
+
+        public float cp;
+        public float overload;
+
+        public SkillPerform(PlayerEntity player, float _overload, float _cp) {
+            super(player);
+
+            cp = _cp;
+            overload = _overload;
+        }
+
+    }
+
 }

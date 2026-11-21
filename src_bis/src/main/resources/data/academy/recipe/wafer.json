@@ -1,9 +1,13 @@
 {
-  "type": "minecraft:crafting_shaped",
-  "pattern": [" S ", "SIS", " S "],
-  "key": {
-    "S": {"item": "academy:imag_silicon_piece"},
-    "I": {"item": "academy:imag_silicon_ingot"}
-  },
-  "result": {"id": "academy:wafer", "count": 2}
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "academy:imag_silicon_ingot"
+    }
+  ],
+  "result": {
+    "id": "academy:wafer",
+    "count": 1
+  }
 }

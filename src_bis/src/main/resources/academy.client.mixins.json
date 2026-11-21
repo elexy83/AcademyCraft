@@ -3,6 +3,10 @@
   "package": "cn.academy.mixin.client",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "MusicTrackerAccessor",
+    "GameRendererInvoker",
+    "GameRendererMixin",
+    "HeldItemRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

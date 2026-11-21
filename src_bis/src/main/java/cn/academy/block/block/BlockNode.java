@@ -1,63 +1,90 @@
 package cn.academy.block.block;
 
+import cn.academy.block.container.ContainerNode;
 import cn.academy.block.tileentity.TileNode;
+import cn.academy.energy.client.ui.GuiNode;
+import cn.lambdalib2.registry.mc.gui.GuiHandlerBase;
+import cn.lambdalib2.registry.mc.gui.RegGuiHandler;
+import net.minecraft.block.AbstractBlock;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.MapColor;
 import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.entity.BlockEntityTicker;
-import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.block.enums.NoteBlockInstrument;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.BooleanProperty;
 import net.minecraft.state.property.IntProperty;
+import net.minecraft.util.StringIdentifiable;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
-
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Wireless Energy Node block (3 variants: BASIC, STANDARD, ADVANCED).
- *
- * Port notes:
- * - PropertyBool/PropertyInteger → BooleanProperty/IntProperty (same concept, different import).
- * - IBlockState.withProperty() → BlockState.with().
- * - getBlockMetadata() removed; NodeType is determined by which block instance is used
- *   (3 separate instances registered under node_basic, node_standard, node_advanced).
- * - GuiHandlerBase → NamedScreenHandlerFactory on TileNode.
- * - ITickable → BlockEntityTicker returned from getTicker().
+ * Wireless Node block.
+ * @author WeathFolD
+ * <p>
+ * 1.21: CONNECTED and ENERGY were the "actual state" of 1.12, computed from the tile entity when rendering. They are
+ * stored in the state here, and the client sets them from the values it receives (see TileNode#hSync).
  */
 public class BlockNode extends ACBlockContainer {
 
-    public static final BooleanProperty CONNECTED = BooleanProperty.of("connected");
-    public static final IntProperty ENERGY = IntProperty.of("energy", 0, 4);
+    public static BooleanProperty CONNECTED = BooleanProperty.of("connected");
+    public static IntProperty ENERGY = IntProperty.of("energy", 0, 4);
 
-    public enum NodeType {
-        BASIC   ("basic",    15000, 150,  9,  5),
+    public enum NodeType implements StringIdentifiable {
+        BASIC("basic", 15000, 150, 9, 5),
         STANDARD("standard", 50000, 300, 12, 10),
-        ADVANCED("advanced",200000, 900, 19, 20);
+        ADVANCED("advanced", 200000, 900, 19, 20);
 
         public final int maxEnergy, bandwidth, range, capacity;
         public final String name;
 
-        NodeType(String name, int maxEnergy, int bandwidth, int range, int capacity) {
-            this.name = name;
-            this.maxEnergy = maxEnergy;
-            this.bandwidth = bandwidth;
-            this.range = range;
-            this.capacity = capacity;
+        NodeType(String _name, int _maxEnergy, int _bandwidth, int _range, int _capacity) {
+            name = _name;
+            maxEnergy = _maxEnergy;
+            bandwidth = _bandwidth;
+            range = _range;
+            capacity = _capacity;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public String asString() {
+            return name;
         }
     }
 
-    public final NodeType nodeType;
+    public final NodeType type;
 
-    public BlockNode(NodeType type) {
-        super(Block.Settings.create().strength(2.5f).requiresTool());
-        this.nodeType = type;
-        setDefaultState(getStateManager().getDefaultState()
-                .with(CONNECTED, false)
-                .with(ENERGY, 0));
+    /** getActualState of 1.12. */
+    public static BlockState getActualState(BlockState state, BlockEntity te) {
+        boolean enabled;
+        int pct;
+        if(te instanceof TileNode) {
+            TileNode node = (TileNode) te;
+            enabled = node.enabled;
+            pct = (int) Math.min(4, Math.round((4 * node.getEnergy() / node.getMaxEnergy())));
+        } else {
+            enabled = false;
+            pct = 0;
+        }
+        return state
+            .with(CONNECTED, enabled)
+            .with(ENERGY, pct);
+    }
+
+    public BlockNode(NodeType _type) {
+        // Material.ROCK, setHardness(2.5f), setHarvestLevel("pickaxe", 1) (block tags)
+        super(AbstractBlock.Settings.create().mapColor(MapColor.STONE_GRAY).instrument(NoteBlockInstrument.BASEDRUM)
+                .requiresTool().strength(2.5f), guiHandler);
+        type = _type;
+        setDefaultState(getStateManager().getDefaultState().with(CONNECTED, false).with(ENERGY, 0));
     }
 
     @Override
@@ -66,29 +93,38 @@ public class BlockNode extends ACBlockContainer {
     }
 
     @Override
-    public void onPlaced(World world, BlockPos pos, BlockState state,
-                         @Nullable LivingEntity placer, ItemStack itemStack) {
-        if (placer instanceof PlayerEntity player) {
-            BlockEntity be = world.getBlockEntity(pos);
-            if (be instanceof TileNode node) {
-                node.setPlacerName(player.getName().getString());
+    public void onPlaced(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        if (placer instanceof PlayerEntity) {
+            BlockEntity tile = world.getBlockEntity(pos);
+            if (tile instanceof TileNode) {
+                ((TileNode) tile).setPlacer((PlayerEntity) placer);
             }
         }
     }
 
-    @Nullable
     @Override
     public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
-        return new TileNode(nodeType, pos, state);
+        return new TileNode(pos, state);
     }
 
-    @Nullable
-    @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
-            World world, BlockState state, BlockEntityType<T> type) {
-        if (world.isClient) return null;
-        return (w, pos, s, be) -> {
-            if (be instanceof TileNode node) node.tick(w, pos, s);
-        };
-    }
+    @RegGuiHandler
+    public static GuiHandlerBase guiHandler = new GuiHandlerBase() {
+        @Override
+        protected Object getClientContainer(PlayerEntity player, World world, int x, int y, int z) {
+            ContainerNode c = (ContainerNode) getServerContainer(player, world, x, y, z);
+            return c == null ? null : GuiNode.apply(c);
+        }
+
+        @Override
+        protected Object getServerContainer(PlayerEntity player, World world, int x, int y, int z) {
+            TileNode te = check(world, x, y, z);
+            return te == null ? null : new ContainerNode(te, player);
+        }
+
+        private TileNode check(World world, int x, int y, int z) {
+            BlockEntity te = world.getBlockEntity(new BlockPos(x, y, z));
+            return (TileNode) (te instanceof TileNode ? te : null);
+        }
+    };
+
 }

@@ -1,29 +1,41 @@
 package cn.academy.terminal;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import cn.academy.event.AppInstalledEvent;
+import cn.academy.event.TerminalInstalledEvent;
+import cn.lambdalib2.s11n.SerializeIncluded;
+import cn.lambdalib2.s11n.nbt.NBTS11n;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.datapart.DataPart;
+import cn.lambdalib2.datapart.EntityData;
+import cn.lambdalib2.datapart.RegDataPart;
+import cn.lambdalib2.util.Side;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
+import cn.lambdalib2.event.MinecraftForge;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Port of TerminalData from LambdaLib2 DataPart to Fabric AttachmentType.
+ * @author WeAthFolD
  */
-public class TerminalData {
-
-    public static final Codec<TerminalData> CODEC = net.minecraft.nbt.NbtCompound.CODEC.xmap(TerminalData::fromNbt, TerminalData::toNbt);
-
-    private List<Integer> installedNameHashes = new ArrayList<>();
-    private boolean isInstalled = false;
-
-    public TerminalData() {}
+@RegDataPart(PlayerEntity.class)
+public class TerminalData extends DataPart<PlayerEntity> {
 
     public static TerminalData get(PlayerEntity player) {
-        return player.getAttachedOrCreate(cn.academy.datapart.ACDataAttachments.TERMINAL_DATA);
+        return EntityData.get(player).getPart(TerminalData.class);
+    }
+
+    @SerializeIncluded
+    private List<Integer> installedNameHashes = new ArrayList<>();
+    @SerializeIncluded
+    private boolean isInstalled;
+
+    public TerminalData() {
+        setClientNeedSync();
+        setNBTStorage();
     }
 
     public List<App> getInstalledApps() {
@@ -41,38 +53,53 @@ public class TerminalData {
     /**
      * Server only. Installs the data terminal.
      */
-    public void install(PlayerEntity player) {
+    public void install() {
+        checkSide(Side.SERVER);
+
         if (!isInstalled) {
             isInstalled = true;
-            // TODO: sync and inform
+
+            sync();
+
+            informTerminalInstall();
+            NetworkMessage.sendTo(getEntity(), this, "terminal_inst");
         }
     }
 
     /**
      * Server only. Installs the given app.
      */
-    public void installApp(PlayerEntity player, App app) {
+    public void installApp(App app) {
+        checkSide(Side.SERVER);
+
         if (!isInstalled(app)) {
             installedNameHashes.add(app.getName().hashCode());
-            // TODO: sync and inform
+
+            sync();
+
+            informAppInstall(app.getName());
+            NetworkMessage.sendTo(getEntity(), this, "app_inst", app.getName());
         }
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound tag = new NbtCompound();
-        tag.putBoolean("isInstalled", isInstalled);
-        int[] hashes = new int[installedNameHashes.size()];
-        for (int i = 0; i < hashes.length; i++) hashes[i] = installedNameHashes.get(i);
-        tag.putIntArray("installedHashes", hashes);
-        return tag;
+    @Override
+    public void fromNBT(NbtCompound tag) {
+        NBTS11n.read(tag, this);
     }
 
-    public static TerminalData fromNbt(NbtCompound tag) {
-        TerminalData data = new TerminalData();
-        data.isInstalled = tag.getBoolean("isInstalled");
-        int[] hashes = tag.getIntArray("installedHashes");
-        data.installedNameHashes = new ArrayList<>();
-        for (int h : hashes) data.installedNameHashes.add(h);
-        return data;
+    @Override
+    public void toNBT(NbtCompound tag) {
+        NBTS11n.write(tag, this);
     }
+
+    @Listener(channel="terminal_inst", side=Side.CLIENT)
+    private void informTerminalInstall() {
+        MinecraftForge.EVENT_BUS.post(new TerminalInstalledEvent(getEntity()));
+    }
+
+    @Listener(channel="app_inst", side=Side.CLIENT)
+    private void informAppInstall(String appName) {
+        MinecraftForge.EVENT_BUS.post(new AppInstalledEvent(getEntity(), AppRegistry.getByName(appName)));
+    }
+
 }

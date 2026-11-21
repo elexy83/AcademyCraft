@@ -3,6 +3,7 @@ package cn.academy.item;
 import cn.academy.terminal.App;
 import cn.academy.terminal.AppRegistry;
 import cn.academy.terminal.TerminalData;
+import cn.lambdalib2.util.Debug;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -12,60 +13,69 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Terminal application item.
- * Right-click installs a specific terminal app.
+ * The app item: installs its app in the data terminal.
+ * @author WeAthFolD
  */
 public class ItemApp extends Item {
 
-    public final String appName;
-    private App cachedApp;
+    private static final Map<String, ItemApp> items = new HashMap<>();
 
-    public ItemApp(String appName) {
-        super(new Item.Settings().maxCount(1));
-        this.appName = appName;
+    public static ItemApp getItemForApp(App app) {
+        return items.get(app.getName());
+    }
+
+    private final String _appName;
+
+    private App _app;
+
+    public ItemApp(String name) { // Ctor is called during class construction, so we can't get app at that time.
+        super(new Item.Settings());
+        _appName = name;
+
+        items.put(_appName, this);
     }
 
     private App getApp() {
-        if (cachedApp == null) {
-            cachedApp = AppRegistry.getByName(appName);
+        if (_app == null) {
+            _app = Debug.assertNotNull(AppRegistry.getByName(_appName), () -> "App not found: " + _appName);
         }
-        return cachedApp;
+        return _app;
     }
 
+    /** onItemRightClick of 1.12 (its SUCCESS didn't swing the hand: CONSUME). */
     @Override
-    public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        ItemStack stack = user.getStackInHand(hand);
+    public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
+        ItemStack stack = player.getStackInHand(hand);
         App app = getApp();
-        
-        if (app == null) {
-            return TypedActionResult.pass(stack);
-        }
-
-        if (!world.isClient) {
-            TerminalData terminalData = TerminalData.get(user);
-            if (!terminalData.isTerminalInstalled()) {
-                user.sendMessage(Text.translatable("ac.terminal.notinstalled"), false);
-            } else if (terminalData.isInstalled(app)) {
-                user.sendMessage(Text.translatable("ac.terminal.app_alrdy_installed", app.getDisplayName()), false);
+        if(!world.isClient) {
+            TerminalData terminalData = TerminalData.get(player);
+            if(!terminalData.isTerminalInstalled()) {
+                player.sendMessage(Text.translatable("ac.terminal.notinstalled"), false);
+            } else if(terminalData.isInstalled(app)) {
+                player.sendMessage(
+                    Text.translatable("ac.terminal.app_alrdy_installed", Text.translatable(app.getDisplayKey())), false
+                );
             } else {
-                if (!user.getAbilities().creativeMode) {
+                if(!player.getAbilities().creativeMode)
                     stack.decrement(1);
-                }
-                terminalData.installApp(user, app);
-                user.sendMessage(Text.translatable("ac.terminal.app_installed", app.getDisplayName()), false);
+                terminalData.installApp(app);
+                player.sendMessage(
+                    Text.translatable("ac.terminal.app_installed", Text.translatable(app.getDisplayKey())), false
+                );
             }
         }
-        return TypedActionResult.success(stack, world.isClient());
+        return TypedActionResult.consume(stack);
     }
 
+    /** addInformation of 1.12 */
     @Override
-    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-        App app = getApp();
-        if (app != null) {
-            tooltip.add(app.getDisplayName());
-        }
+    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> list, TooltipType type) {
+        list.add(Text.literal(getApp().getDisplayName()));
     }
+
 }

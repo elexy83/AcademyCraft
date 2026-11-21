@@ -1,27 +1,26 @@
 package cn.academy.ability;
 
+import cn.academy.ACConfig;
 import cn.academy.datapart.AbilityData;
 import cn.academy.datapart.CPData;
 import cn.academy.datapart.CooldownData;
+import cn.academy.event.ability.CalcEvent;
+import cn.academy.event.ability.ReflectEvent;
+import cn.lambdalib2.util.MathUtils;
+import cn.lambdalib2.util.WorldUtils;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.ItemFrameEntity;
-import net.minecraft.entity.decoration.AbstractDecorationEntity;
+import net.minecraft.entity.decoration.painting.PaintingEntity;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Box;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import cn.lambdalib2.event.MinecraftForge;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * Convenience wrapper for skill logic: exposes CP, cooldown, damage helpers,
- * and skill-exp methods on a (player, skill) pair.
- *
- * Port notes:
- * - CalcEvent system not yet ported — damage scale applied from skill settings only.
- * - AbilityPipeline block-break checks not yet ported — always returns true.
- * - attackReflect: ReflectEvent not yet ported — always does normal attack.
- * - ACConfig global damage scale not yet ported — uses 1.0f.
+ * A context for skill usage to abstract over common operations.
  */
 public class AbilityContext {
 
@@ -38,111 +37,123 @@ public class AbilityContext {
 
     private AbilityContext(PlayerEntity p, Skill s) {
         player = p;
-        skill  = s;
-        aData  = AbilityData.get(p);
-        cpData = CPData.get(p);
-        cdData = CooldownData.of(p);
+        skill = s;
+        aData = AbilityData.get(player);
+        cpData = CPData.get(player);
+        cdData = CooldownData.of(player);
     }
 
-    // ---- Damage ----
 
+    /**
+     * Make the player fire the attack with the given skill. The damage will be re-calculated according to the damage
+     *  scale specified globally and skill-locally, and influenced by passive skills.
+     * @param target The entity to attack
+     * @param damage The amount of damage applied (raw)
+     */
     public void attack(Entity target, float damage) {
-        float finalDamage = getFinalDamage(target, damage);
-        if (finalDamage > 0 && canAttack(target))
-            target.damage(new SkillDamageSource((ServerWorld) player.getWorld(), player, skill), finalDamage);
-    }
+        damage = CalcEvent.calc(new CalcEvent.SkillAttack(player, skill, target, damage));
 
-    public void attackIgnoreArmor(Entity target, float damage) {
-        float finalDamage = getFinalDamage(target, damage);
-        if (finalDamage > 0 && canAttack(target)) {
-            // 1.21: DamageType with bypasses_armor tag needed for true armor bypass.
-            // For now, uses normal damage — TODO: register SkillDamageType with bypasses_armor.
-            target.damage(new SkillDamageSource((ServerWorld) player.getWorld(), player, skill), finalDamage);
+        if (damage > 0 && (AbilityPipeline.canAttackPlayer() || (!(target instanceof PlayerEntity))) && canAttack(target)) {
+            target.damage(new SkillDamageSource(player, skill), getFinalDamage(damage));
         }
     }
 
-    /** Attempts a reflectable attack. If the target reflects, reflectCallback runs instead. */
+    public void attackIgnoreArmor(Entity target, float damage) {
+        damage = CalcEvent.calc(new CalcEvent.SkillAttack(player, skill, target, damage));
+
+        if (damage > 0 && (AbilityPipeline.canAttackPlayer() || (!(target instanceof PlayerEntity))) && canAttack(target)) {
+            target.damage(new SkillDamageSource(player, skill).setDamageBypassesArmor(), getFinalDamage(damage));
+        }
+    }
+
     public void attackReflect(Entity target, float damage, Runnable reflectCallback) {
-        if (new cn.academy.event.ability.ReflectEvent(target).dispatch()) {
-            if (reflectCallback != null) reflectCallback.run();
+        if (MinecraftForge.EVENT_BUS.post(new ReflectEvent(player, skill, target))) {
+            reflectCallback.run();
         } else {
             attack(target, damage);
         }
     }
 
     public boolean canAttack(Entity entity) {
-        // Item frames and paintings are decoration — only hit if block-break allowed.
-        if (entity instanceof ItemFrameEntity || entity instanceof AbstractDecorationEntity)
-            return canBreakBlock(entity.getWorld());
-        // Check AbilityPipeline
-        if (entity instanceof PlayerEntity && !AbilityPipeline.canAttackPlayer())
-            return false;
-        return true;
+        return canBreakBlock(entity.getWorld()) || (!(entity instanceof PaintingEntity) && !(entity instanceof ItemFrameEntity));
     }
 
-    /** AoE damage centered at (x,y,z) within range, linear falloff. */
     public void attackRange(double x, double y, double z, double range,
-                            float damage, java.util.function.Predicate<Entity> selector) {
-        World world = player.getWorld();
-        Box box = new Box(x - range, y - range, z - range, x + range, y + range, z + range);
-        List<Entity> targets = world.getOtherEntities(player, box, selector::test);
-        for (Entity ent : targets) {
-            double dist = Math.sqrt((x - ent.getX()) * (x - ent.getX())
-                    + (y - ent.getY()) * (y - ent.getY())
-                    + (z - ent.getZ()) * (z - ent.getZ()));
-            float factor = 1.0f - Math.min(1.0f, (float)(dist / range));
-            attack(ent, damage * factor);
+                            float damage, Predicate<Entity> entitySelector) {
+        List<Entity> list = WorldUtils.getEntities(player.getWorld(), x, y, z, range, entitySelector);
+        for(Entity ent : list) {
+            double dist = MathUtils.distance(x, y, z, ent.getX(), ent.getY(), ent.getZ());
+            float factor = 1 - MathUtils.clampf(0, 1, (float) (dist / range));
+            float appliedDamage = MathUtils.lerpf(0, damage, factor);
+            attack(ent, appliedDamage);
         }
     }
 
-    // ---- CP / Overload ----
-
     public boolean canConsumeCP(float cp) {
-        return cpData.canPerform(player, skill.getCPConsumeSpeed() * cp);
+        return cpData.canPerform(cp);
     }
 
-    /** Consume overload+CP. Returns false and does nothing if insufficient. */
     public boolean consume(float overload, float cp) {
-        return cpData.perform(player,
-                skill.getOverloadConsumeSpeed() * overload,
-                skill.getCPConsumeSpeed() * cp);
+        return cpData.perform(
+                getFinalConsO(overload),
+                getFinalConsCP(cp));
     }
 
     public void consumeWithForce(float overload, float cp) {
-        cpData.performWithForce(player,
-                skill.getOverloadConsumeSpeed() * overload,
-                skill.getCPConsumeSpeed() * cp);
+        cpData.performWithForce(overload, cp);
     }
-
-    // ---- Skill exp / cooldown ----
 
     public float getSkillExp() {
         return aData.getSkillExp(skill);
     }
 
     public void addSkillExp(float amt) {
-        aData.addSkillExp(player, skill, skill.getExpIncrSpeed() * amt);
+        aData.addSkillExp(skill, getFinalExpIncr(amt));
     }
 
     public void setCooldown(int ticks) {
         cdData.set(skill, ticks);
     }
 
-    // ---- Block-break permission ----
+    public void setCooldownSub(int subID, int ticks) {
+        cdData.setSub(skill, subID, ticks);
+    }
+
+    private float g_getDamageScale() {
+        return (float) ACConfig.instance().getDouble(
+                "ac.ability.calc_global.damage_scale"
+        );
+    }
+
+    public boolean canBreakBlock(World world, int x, int y, int z) {
+        return skill.shouldDestroyBlocks() && AbilityPipeline.canBreakBlock(world, player, x, y, z);
+    }
+    public boolean canBreakBlock(World world, BlockPos pos) {
+        return skill.shouldDestroyBlocks() && AbilityPipeline.canBreakBlock(world, player, pos);
+    }
 
     public boolean canBreakBlock(World world) {
         return skill.shouldDestroyBlocks() && AbilityPipeline.canBreakBlock(world);
     }
 
-    // ---- Internals ----
-
-    private float getFinalDamage(Entity target, float damage) {
-        float initial = skill.getDamageScale() * damage;
-        return new cn.academy.event.ability.CalcEvent.SkillAttack(player, skill, target, initial).calc();
+    public boolean isEntirelyDisableBreakBlock() {
+        return AbilityPipeline.isAllWorldDisableBreakBlock();
     }
 
-    // Helper for skill logic: get ServerWorld (asserts server-side).
-    private ServerWorld serverWorld() {
-        return (ServerWorld) player.getWorld();
+    private float getFinalDamage(float damage) {
+        return g_getDamageScale() * skill.getDamageScale() * damage;
     }
+
+    private float getFinalExpIncr(float expincr) {
+        return skill.getExpIncrSpeed() * expincr;
+    }
+
+    private float getFinalConsCP(float cp) {
+        return skill.getCPConsumeSpeed() * cp;
+    }
+
+    private float getFinalConsO(float overload) {
+        return skill.getOverloadConsumeSpeed() * overload;
+    }
+
 }

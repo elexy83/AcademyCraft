@@ -1,82 +1,134 @@
 package cn.academy.datapart;
 
-import cn.academy.ability.vanilla.generic.GenericSkills;
 import cn.academy.event.ability.*;
-import com.mojang.serialization.Codec;
+import cn.academy.event.ability.CalcEvent.CPRecoverSpeed;
+import cn.academy.event.ability.CalcEvent.OverloadRecoverSpeed;
+import cn.academy.ACConfig;
+import cn.lambdalib2.s11n.SerializeIncluded;
+import cn.lambdalib2.s11n.nbt.NBTS11n;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.datapart.DataPart;
+import cn.lambdalib2.datapart.EntityData;
+import cn.lambdalib2.datapart.RegDataPart;
+import cn.lambdalib2.util.MathUtils;
+import com.google.common.base.Preconditions;
+import com.typesafe.config.Config;
+import cn.lambdalib2.event.EventPriority;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.util.Side;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.event.forge.LivingDeathEvent;
+import cn.lambdalib2.event.forge.PlayerWakeUpEvent;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Map.Entry;
 
 /**
- * Stores player CP (Calculation Point), overload, and activation state.
- *
- * Port notes:
- * - Replaces LambdaLib2 DataPart/EntityData with Fabric AttachmentType.
- * - NetworkMessage @Listener replaced with Fabric networking (see NetworkManager).
- * - MinecraftForge.EVENT_BUS.post() replaced with ACEvents.post() or Fabric callbacks.
- * - setTick/setNBTStorage/setClientNeedSync: Ticking done by ServerTickEvents in
- *   AcademyCraft.onInitialize; NBT via CODEC; client sync via explicit packets.
- *
- * Usage:
- *   CPData data = player.getAttachedOrCreate(ACDataAttachments.CP_DATA);
+ * CP but more than CP. CPData stores rather dynamic part of player ability data,
+ *     for example, whether the player is using ability, current CP and overload, etc.
+ * @author WeAthFolD
  */
-public class CPData {
+@RegDataPart(PlayerEntity.class)
+public class CPData extends DataPart<PlayerEntity> {
 
-    public static final Codec<CPData> CODEC =
-            net.minecraft.nbt.NbtCompound.CODEC.xmap(CPData::fromNbt, CPData::toNbt);
+    private Config config;
+    private AbilityData abilityData;
+
+    private static final String
+        MSG_POST_EVENT = "post_event",
+        MSG_ACTIVATE_SVR = "actv_svr";
 
     public interface IInterfSource {
-        /** @return Whether the interference is still active. If false, it will be removed. */
+        /**
+         * @return Whether the inteference should still be applied. If not the interferer will be removed.
+         */
         boolean interfering();
     }
 
-    private final Map<String, IInterfSource> interfSources = new HashMap<>();
+    private Map<String, IInterfSource> interfSources = new HashMap<>();
 
+    @SerializeIncluded
     private boolean activated = false;
-    private float curCP = 0;
+
+    @SerializeIncluded
+    private float curCP;
+
+    @SerializeIncluded
     private float maxCP = 100.0f;
-    private float addMaxCP = 0;
-    private float curOverload = 0;
+    @SerializeIncluded
+    private float addMaxCP = 0.0f; // The CP added out of ability usage.
+
+    @SerializeIncluded
+    private float curOverload;
+
+    @SerializeIncluded
     private float maxOverload = 100.0f;
-    private float addMaxOverload = 0;
+    @SerializeIncluded
+    private float addMaxOverload = 0.0f; // The Overload added out of ability usage.
+
+    @SerializeIncluded
     private boolean overloadFine = true;
-    private boolean interfering = false;
-    private int untilRecover = 0;
-    private int untilOverloadRecover = 0;
+    @SerializeIncluded
+    private boolean interfering = false; // Cached value
+
+    /**
+     * Tick counter for cp recover.
+     */
+    @SerializeIncluded
+    private int untilRecover;
+    /**
+     * Tick conter for overload recover.
+     */
+    @SerializeIncluded
+    private int untilOverloadRecover;
 
     private boolean dataDirty = false;
-    private int tickSync = 0;
 
-    public CPData() {}
+    private int tickSync;
 
-    public static CPData get(PlayerEntity player) {
-        return player.getAttachedOrCreate(ACDataAttachments.CP_DATA);
+    public CPData() {
+        setTick(true);
+        setClientNeedSync();
+        setNBTStorage();
     }
 
-    // ---- Tick (called by server tick event) ----
+    public static CPData get(PlayerEntity player) {
+        return EntityData.get(player).getPart(CPData.class);
+    }
 
-    public void tick(PlayerEntity player) {
-        AbilityData aData = AbilityData.get(player);
-        boolean remote = player.getWorld().isClient;
+    @Override
+    public void wake() {
+        config = ACConfig.instance().getConfig("ac.ability.data");
+        abilityData = AbilityData.get(getEntity());
+    }
 
-        if (aData.hasCategory()) {
-            // CP recovery
-            if (untilRecover == 0) {
-                float recover = getCPRecoverSpeed(player) * GenericSkills.getCPRecoverMultiplier(player);
-                curCP = Math.min(getMaxCP(), curCP + recover);
+    @Override
+    public void tick() {
+        AbilityData aData = AbilityData.get(getEntity());
+
+        boolean remote = isClient();
+
+        if(aData.hasCategory()) {
+            if(untilRecover == 0) {
+                float recover = getCPRecoverSpeed();
+                curCP += recover;
+                if(curCP > getMaxCP())
+                    curCP = getMaxCP();
             } else {
                 untilRecover--;
             }
 
-            // Overload recovery
-            if (untilOverloadRecover == 0) {
-                float recover = getOverloadRecoverSpeed(player);
+            if(untilOverloadRecover == 0) {
+                float recover = getOverloadRecoverSpeed();
+
                 curOverload -= recover;
-                if (curOverload <= 0) {
+                if(curOverload <= 0) {
                     overloadFine = true;
                     curOverload = 0;
                 }
@@ -84,256 +136,459 @@ public class CPData {
                 untilOverloadRecover--;
             }
 
-            // Interference update (server only)
+            // Update interefering
             if (!remote) {
-                Iterator<Map.Entry<String, IInterfSource>> iter = interfSources.entrySet().iterator();
+                Iterator<Entry<String, IInterfSource>> iter = interfSources.entrySet().iterator();
                 while (iter.hasNext()) {
-                    if (!iter.next().getValue().interfering()) iter.remove();
+                    Entry<String, IInterfSource> entry = iter.next();
+                    if (!entry.getValue().interfering()) {
+                        iter.remove();
+                    }
                 }
-                boolean newInterf = !interfSources.isEmpty();
-                if (newInterf != interfering) dataDirty = true;
-                interfering = newInterf;
 
-                // Periodic sync to client
+                boolean newInterf = !interfSources.isEmpty();
+                if (newInterf != interfering) {
+                    dataDirty = true;
+                }
+
+                interfering = newInterf;
+            }
+
+            // Do the sync.
+            if(!remote) {
                 int interval = (activated ? 1 : 3) * (dataDirty ? 4 : 10);
-                if (++tickSync >= interval) {
+
+                ++tickSync;
+                if(tickSync >= interval) {
                     dataDirty = false;
                     tickSync = 0;
-                    syncToClient(player);
+                    sync();
                 }
             }
         }
     }
 
-    private void syncToClient(PlayerEntity player) {
-        if (player instanceof ServerPlayerEntity sp) {
-            cn.academy.network.NetworkManager.sendCPDataSync(sp, this);
-        }
-    }
-
-    // ---- Queries ----
-
     public boolean isActivated() {
-        return activated;
+        // At initialization stage, it's possible that activated become true, but AbilityData isn't
+        //  yet synchronized, so additional check is required.
+        return abilityData.hasCategory() && activated;
     }
 
+    /**
+     * @return Whether the player can use ability currently.
+     *     e.g. whether the skills can be executed by pressing ability keys.
+     */
     public boolean canUseAbility() {
         return activated && overloadFine && !interfering;
     }
 
-    public float getCP()              { return curCP; }
-    public float getMaxCP()           { return maxCP + addMaxCP; }
-    public float getRawMaxCP()        { return maxCP; }
-    public float getAddMaxCP()        { return addMaxCP; }
-    public float getOverload()        { return curOverload; }
-    public float getMaxOverload()     { return maxOverload + addMaxOverload; }
-    public float getRawMaxOverload()  { return maxOverload; }
-    public float getAddMaxOverload()  { return addMaxOverload; }
-    public boolean isOverloadRecovering() { return !overloadFine; }
-    public boolean isOverloaded()     { return !overloadFine && untilOverloadRecover > 0; }
-    public boolean isInterfering()    { return interfering; }
+    /**
+     * Sets the ability active state. Available in both client and server. In client syncs to server internally.
+     */
+    public void setActivateState(boolean state) {
+        if (isClient()) {
+            activated = state; // Set client state in advance to prevent display lag
+            NetworkMessage.sendToServer(this, MSG_ACTIVATE_SVR, state);
+        } else {
+            Preconditions.checkState(!state || AbilityData.get(getEntity()).hasCategory(),
+                    "Trying to activate ability when player doesn't have one");
 
-    // ---- Mutations ----
+            if (activated != state) {
+                activated = state;
+                NetworkMessage.sendToSelf(this, MSG_POST_EVENT, activated);
+                NetworkMessage.sendTo(getEntity(), this, MSG_POST_EVENT, activated);
+            }
 
-    public void setActivateState(PlayerEntity player, boolean state) {
-        if (activated == state) return;
-        activated = state;
-        dataDirty = true;
-        // TODO: fire ability activate/deactivate event
+            markDirty();
+        }
     }
 
     public void setCP(float cp) {
-        curCP = Math.max(0, Math.min(getMaxCP(), cp));
-        dataDirty = true;
+        curCP = MathUtils.clampf(0, maxCP, cp);
+
+        markDirty();
     }
 
-    public void setOverload(float overload) {
-        curOverload = Math.max(0, Math.min(getMaxOverload(), overload));
-        dataDirty = true;
+    public void setOverload(float newOverload) {
+        curOverload = MathUtils.clampf(0, getMaxOverload(), newOverload);
+
+        markDirty();
     }
 
-    public void setAddMaxCP(PlayerEntity player, float value) {
-        AbilityData aData = AbilityData.get(player);
+    private void markDirty() {
+        if(!isClient()) {
+            dataDirty = true;
+        }
+    }
+
+    public float getCP() {
+        return curCP;
+    }
+
+    public float getMaxCP() {
+        return maxCP + addMaxCP;
+    }
+
+    public float getRawMaxCP() {
+        return maxCP;
+    }
+
+    public float getAddMaxCP() {
+        return addMaxCP;
+    }
+
+    public void setAddMaxCP(float value) {
+        AbilityData aData = AbilityData.get(getEntity());
         float max = getMaxAddCP(aData.getLevel());
         addMaxCP = Math.min(max, value);
-        dataDirty = true;
+
+        markDirty();
+    }
+
+    public float getOverload() {
+        return curOverload;
+    }
+
+    public float getMaxOverload() {
+        return maxOverload + addMaxOverload;
+    }
+
+    public float getRawMaxOverload() {
+        return maxOverload;
+    }
+
+    public float getAddMaxOverload() {
+        return addMaxOverload;
     }
 
     /**
-     * Attempt to perform a skill action: consume CP and add overload.
-     * @return false if not enough CP or overloaded
+     * Performs a generic ability action.
+     * Will fail when either can't overload anymore or can't consume cp.
+     * @param overloadToAdd Amount of overload
+     * @param cpToAdd Amount of CP
      */
-    public boolean perform(PlayerEntity player, float overloadToAdd, float cpToAdd) {
-        return performInternal(player, overloadToAdd, cpToAdd, false);
+    public boolean perform(float overloadToAdd, float cpToAdd) {
+        return performInternal(overloadToAdd, cpToAdd, false);
     }
 
-    public void performWithForce(PlayerEntity player, float overload, float cp) {
-        performInternal(player, overload, cp, true);
+    /**
+     * Consume the CP and does the overload without any validation. This should be used WITH CAUTION.
+     */
+    public void performWithForce(float overload, float cp) {
+        performInternal(overload, cp, true);
     }
 
-    private boolean performInternal(PlayerEntity player, float overload, float cp, boolean force) {
-        if (player.getAbilities().creativeMode) return true;
-        if (!consumeCP(cp, force)) return false;
-        addOverload(player, overload);
-        addMaxCP(player, cp);
-        addMaxOverloadValue(player, overload);
-        return true;
-    }
+    private boolean performInternal(float overload, float cp, boolean force) {
+        Pair<Float, Float> res = performData(overload, cp);
+        overload = res.getLeft();
+        cp = res.getRight();
 
-    public boolean canPerform(PlayerEntity player, float cp) {
-        return player.getAbilities().creativeMode || curCP >= cp;
-    }
+        boolean result;
 
-    /** Convenience: no player reference needed (skips creative check). Used by direct skill code. */
-    public boolean perform(float overload, float cp) {
-        if (curCP < cp) return false;
-        curCP = Math.max(0, curCP - cp);
-        untilRecover = getCPRecoverCooldown();
-        if (overload > 0) {
-            curOverload = Math.min(getMaxOverload(), curOverload + overload);
-            untilOverloadRecover = getOverloadRecoverCooldown();
-            if (curOverload >= getMaxOverload()) overloadFine = false;
+        // consume CP/Overload
+        if (!getEntity().getAbilities().creativeMode) {
+            result = consumeCP(cp, force);
+            if (result) {
+                addOverload(overload);
+            }
+        } else {
+            result = true;
         }
-        dataDirty = true;
+
+        // Add maxcp/maxoverload
+        if (result) {
+            addMaxCP(cp);
+            addMaxOverload(overload);
+        }
+
+        return result;
+    }
+
+    private Pair<Float, Float> performData(float overload, float cp) {
+        CalcEvent.SkillPerform evt = new CalcEvent.SkillPerform(getEntity(), overload, cp);
+        MinecraftForge.EVENT_BUS.post(evt);
+
+        return Pair.of(evt.overload, evt.cp);
+    }
+
+    /**
+     * Port addition (Hydro Hand): consumes CP for the upkeep of a lasting effect. Unlike perform(), no overload is
+     * added and its recovery isn't delayed (perform() delays it even for 0 overload), so a player can keep such an
+     * effect without being stuck overloaded. Like perform(): CalcEvent.SkillPerform, the CP recovery is delayed, the
+     * max CP grows, and nothing is consumed in creative mode.
+     * @return false if the player hasn't enough CP (nothing is consumed then)
+     */
+    public boolean consumeUpkeep(float cp) {
+        cp = performData(0, cp).getRight();
+        if (getEntity().getAbilities().creativeMode) {
+            return true;
+        }
+        if (!consumeCP(cp, false)) {
+            return false;
+        }
+        addMaxCP(cp);
         return true;
     }
 
-    /** Convenience: no player reference needed. */
+    /***
+     * A pre test to judge whether the skill can be performed.
+     * @return Whether the player can perform the ability with the given consumption currently,
+     *     takes account of creative mode.
+     */
     public boolean canPerform(float cp) {
-        return curCP >= cp;
+        return getEntity().getAbilities().creativeMode || this.getCP() >= cp;
     }
 
+    public boolean isOverloadRecovering() {
+        return !overloadFine;
+    }
+
+    private void addMaxCP(float consumedCP) {
+        setAddMaxCP(addMaxCP + consumedCP * getFloat("maxcp_incr_rate"));
+    }
+
+    private void addMaxOverload(float overload) {
+        AbilityData aData = AbilityData.get(getEntity());
+        float max = getMaxAddOverload(aData.getLevel());
+        float add = MathUtils.clampf(0, 10, overload * getFloat("maxo_incr_rate"));
+        addMaxOverload += add;
+        if(addMaxOverload > max)
+            addMaxOverload = max;
+    }
+
+    private float getCPRecoverSpeed() {
+        float raw = getFloat("cp_recover_speed") *
+                0.0003f * maxCP *
+                MathUtils.lerpf(1, 2, curCP / maxCP);
+
+        return CalcEvent.calc(new CPRecoverSpeed(getEntity(), 1)) * raw;
+    }
+
+    private float getOverloadRecoverSpeed() {
+        float raw = getFloat("overload_recover_speed") *
+                Math.max(0.002f * maxOverload,
+                        0.007f * maxOverload * MathUtils.lerpf(1, 0.5f, curOverload / maxOverload / 2));
+
+        return CalcEvent.calc(new OverloadRecoverSpeed(getEntity(), 1)) * raw;
+    }
+
+    /**
+     * Can be called in both sides. Consumes the CP and return whether the action is successful.
+     * Will just make a simulation in client side.
+     */
     private boolean consumeCP(float amt, boolean force) {
-        if (!force && curCP < amt) return false;
+        if(!force && curCP < amt)
+            return false;
+
         curCP = Math.max(0, curCP - amt);
-        untilRecover = getCPRecoverCooldown();
-        dataDirty = true;
+        untilRecover = getInt("cp_recover_cooldown");
+
+        if(!isClient())
+            dataDirty = true;
+
         return true;
     }
 
-    private void addOverload(PlayerEntity player, float amt) {
-        if (player.getAbilities().creativeMode) return;
+    /**
+     * Add a specific amount of overload.
+     */
+    private void addOverload(float amt) {
+        if(getEntity().getAbilities().creativeMode)
+            return;
+
         curOverload = Math.min(getMaxOverload(), curOverload + amt);
-        untilOverloadRecover = getOverloadRecoverCooldown();
-        if (curOverload >= getMaxOverload()) {
+
+        untilOverloadRecover = getInt("overload_recover_cooldown");
+
+        if(curOverload == getMaxOverload()) {
+            MinecraftForge.EVENT_BUS.post(new OverloadEvent(getEntity()));
             overloadFine = false;
-            // TODO: fire OverloadEvent
         }
-        dataDirty = true;
+
+        if(!isClient())
+            dataDirty = true;
     }
 
-    private void addMaxCP(PlayerEntity player, float consumedCP) {
-        setAddMaxCP(player, addMaxCP + consumedCP * 0.001f); // TODO: from config
+    public boolean isOverloaded() {
+        return !overloadFine && untilOverloadRecover > 0;
     }
 
-    private void addMaxOverloadValue(PlayerEntity player, float overload) {
-        AbilityData aData = AbilityData.get(player);
-        float max = getMaxAddOverload(aData.getLevel());
-        float add = Math.max(0, Math.min(10, overload * 0.01f)); // TODO: from config
-        addMaxOverload += add;
-        if (addMaxOverload > max) addMaxOverload = max;
-    }
+    /**
+     * SERVER ONLY. <br/>
+     * Should be called when player upgrades level.
+     * Recalc the max overload and max cp based on
+     * currently learned buff skills and level.
+     */
+    public void recalcMaxValue() {
+        AbilityData data = AbilityData.get(getEntity());
 
-    public void recalcMaxValue(PlayerEntity player) {
-        AbilityData data = AbilityData.get(player);
-        
-        float initCP = getInitCP(data.getLevel()) + GenericSkills.getBonusMaxCP(player);
-        maxCP = new cn.academy.event.ability.CalcEvent.MaxCP(player, initCP).calc();
-        
-        float initOverload = getInitOverload(data.getLevel()) + GenericSkills.getBonusMaxOverload(player);
-        maxOverload = new cn.academy.event.ability.CalcEvent.MaxOverload(player, initOverload).calc();
-        
+        this.maxCP = getInitCP(data.getLevel());
+        this.maxOverload = getInitOverload(data.getLevel());
+
         curCP = getMaxCP();
         curOverload = 0;
-        syncToClient(player);
+
+        if(!isClient())
+            sync();
     }
 
-    public void recoverAll(PlayerEntity player) {
-        curCP = getMaxCP();
-        curOverload = 0;
-        overloadFine = true;
-        syncToClient(player);
+    // Inteference API
+
+    // Observers
+
+    /**
+     * @return If the ability is being intefered.
+     */
+    public boolean isInterfering() {
+        return interfering;
     }
 
-    // ---- Interference API ----
-
-    public void addInterf(String id, IInterfSource source) {
-        interfSources.put(id, source);
+    /**
+     * @return Whether the interference source with given name is present.
+     */
+    public boolean hasInterfSource(String name) {
+        return interfSources.containsKey(name);
     }
 
-    public void removeInterf() { interfSources.clear(); }
+    // Modifiers
 
-    public void removeInterf(String name) { interfSources.remove(name); }
+    /**
+     * Adds a interference source. SERVER only.
+     * @param id The unique id of the source. If the source with same id previously exists, it will be discarded.
+     * @param interferer The source
+     */
+    public void addInterf(String id, IInterfSource interferer) {
+        checkSide(Side.SERVER);
 
-    public boolean hasInterfSource(String name) { return interfSources.containsKey(name); }
+        interfSources.put(id, interferer);
+    }
 
-    // ---- Config values (TODO: connect to TOML config) ----
+    /**
+     * Removes all inteference source. SERVER only.
+     */
+    public void removeInterf() {
+        checkSide(Side.SERVER);
+
+        interfSources.clear();
+    }
+
+    /**
+     * Removes the given interference source, if any. SERVER only.
+     * @param name The name of given interference
+     */
+    public void removeInterf(String name) {
+        checkSide(Side.SERVER);
+
+        interfSources.remove(name);
+    }
+
+    // Inteference API end
+
+    private int getInt(String name) {
+        return config.getInt(name);
+    }
+
+    private float getFloat(String name) {
+        return (float) config.getDouble(name);
+    }
 
     public float getInitCP(int level) {
-        float[] table = {0, 100, 200, 350, 550, 800};
-        return level < table.length ? table[level] : 100;
+        float rawValue = config.getDoubleList("init_cp").get(level).floatValue();
+
+        return CalcEvent.calc(new CalcEvent.MaxCP(getEntity(), rawValue));
     }
 
     public float getInitOverload(int level) {
-        float[] table = {0, 100, 150, 200, 250, 300};
-        return level < table.length ? table[level] : 100;
+        float rawValue = config.getDoubleList("init_overload").get(level).floatValue();
+
+        return CalcEvent.calc(new CalcEvent.MaxOverload(getEntity(), rawValue));
     }
 
     public float getMaxAddCP(int level) {
-        float[] table = {0, 50, 100, 150, 200, 250};
-        return level < table.length ? table[level] : 50;
+        return config.getDoubleList("add_cp").get(level).floatValue();
     }
 
     public float getMaxAddOverload(int level) {
-        float[] table = {0, 50, 75, 100, 125, 150};
-        return level < table.length ? table[level] : 50;
+        return config.getDoubleList("add_overload").get(level).floatValue();
     }
 
-    private float getCPRecoverSpeed(PlayerEntity player) {
-        float base = 0.0003f * maxCP * (1 + curCP / maxCP);
-        return new cn.academy.event.ability.CalcEvent.CPRecoverSpeed(player, base).calc();
+    /**
+     * Effective in SERVER. Recover all the cp and overload.
+     */
+    public void recoverAll() {
+        if(!isClient()) {
+            curCP = getMaxCP();
+            curOverload = 0;
+            overloadFine = false;
+            sync();
+        }
     }
 
-    private float getOverloadRecoverSpeed(PlayerEntity player) {
-        float base = Math.max(0.002f * maxOverload,
-                0.007f * maxOverload * (1 - curOverload / maxOverload / 2));
-        return new cn.academy.event.ability.CalcEvent.OverloadRecoverSpeed(player, base).calc();
+    @Override
+    public void toNBT(NbtCompound tag) {
+        NBTS11n.write(tag, this);
     }
 
-    private int getCPRecoverCooldown()       { return 60; }  // TODO: from config
-    private int getOverloadRecoverCooldown() { return 200; } // TODO: from config
-
-    // ---- NBT ----
-
-    public NbtCompound toNbt() {
-        NbtCompound tag = new NbtCompound();
-        tag.putBoolean("activated", activated);
-        tag.putFloat("curCP", curCP);
-        tag.putFloat("maxCP", maxCP);
-        tag.putFloat("addMaxCP", addMaxCP);
-        tag.putFloat("curOverload", curOverload);
-        tag.putFloat("maxOverload", maxOverload);
-        tag.putFloat("addMaxOverload", addMaxOverload);
-        tag.putBoolean("overloadFine", overloadFine);
-        tag.putBoolean("interfering", interfering);
-        tag.putInt("untilRecover", untilRecover);
-        tag.putInt("untilOverloadRecover", untilOverloadRecover);
-        return tag;
+    @Override
+    public void fromNBT(NbtCompound tag) {
+        NBTS11n.read(tag, this);
     }
 
-    public static CPData fromNbt(NbtCompound tag) {
-        CPData data = new CPData();
-        data.activated = tag.getBoolean("activated");
-        data.curCP = tag.getFloat("curCP");
-        data.maxCP = tag.getFloat("maxCP");
-        data.addMaxCP = tag.getFloat("addMaxCP");
-        data.curOverload = tag.getFloat("curOverload");
-        data.maxOverload = tag.getFloat("maxOverload");
-        data.addMaxOverload = tag.getFloat("addMaxOverload");
-        data.overloadFine = tag.getBoolean("overloadFine");
-        data.interfering = tag.getBoolean("interfering");
-        data.untilRecover = tag.getInt("untilRecover");
-        data.untilOverloadRecover = tag.getInt("untilOverloadRecover");
-        return data;
+    @Listener(channel=MSG_ACTIVATE_SVR, side=Side.SERVER)
+    private void activateAtServer(boolean state) {
+        setActivateState(state);
     }
+
+    @Listener(channel=MSG_POST_EVENT, side={Side.CLIENT,Side.SERVER})
+    private void postEvent(boolean state) {
+        MinecraftForge.EVENT_BUS.post(state ?
+                new AbilityActivateEvent(getEntity()) :
+                new AbilityDeactivateEvent(getEntity()));
+    }
+
+    public enum Events {
+        /* @RegEventHandler */
+        instance;
+
+        @SubscribeEvent
+        public void changedCategory(CategoryChangeEvent event) {
+            CPData cpData = CPData.get(event.player);
+
+            if(!AbilityData.get(event.player).hasCategory()) {
+                cpData.setActivateState(false);
+            }
+            cpData.recalcMaxValue();
+        }
+
+        @SubscribeEvent
+        public void learnedSkill(SkillLearnEvent event) {
+            CPData.get(event.player).recalcMaxValue();
+        }
+
+        @SubscribeEvent
+        public void changedLevel(LevelChangeEvent event) {
+            CPData cpData = CPData.get(event.player);
+            cpData.addMaxCP = cpData.addMaxOverload = 0;
+            cpData.recalcMaxValue();
+        }
+
+        @SubscribeEvent
+        public void playerWakeup(PlayerWakeUpEvent event) {
+            if(!event.wakeImmediately() && !event.updateWorld() && event.shouldSetSpawn())
+                CPData.get(event.getEntityPlayer()).recoverAll();
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public void playerDeath(LivingDeathEvent event) {
+            if(event.getEntityLiving() instanceof PlayerEntity) {
+                PlayerEntity player = (PlayerEntity) event.getEntityLiving();
+                CPData cpData = CPData.get(player);
+
+                cpData.recoverAll();
+                cpData.setActivateState(false);
+            }
+        }
+
+    }
+
 }

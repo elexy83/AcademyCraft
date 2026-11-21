@@ -1,6 +1,8 @@
 {
   "type": "minecraft:ore",
   "config": {
+    "size": 12,
+    "discard_chance_on_air_exposure": 0.0,
     "targets": [
       {
         "target": {
@@ -11,8 +13,6 @@
           "Name": "academy:constraint_metal"
         }
       }
-    ],
-    "size": 8,
-    "discard_chance_on_air_exposure": 0.0
+    ]
   }
 }

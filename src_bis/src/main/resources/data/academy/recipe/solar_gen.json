@@ -1,10 +1,27 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["GGG", "FEF", "FFF"],
+  "category": "misc",
+  "pattern": [
+    "AAA",
+    " B ",
+    "CDC"
+  ],
   "key": {
-    "G": {"item": "minecraft:glass"},
-    "F": {"item": "academy:machine_frame"},
-    "E": {"item": "academy:energy_convert_component"}
+    "A": {
+      "item": "minecraft:glass_pane"
+    },
+    "B": {
+      "item": "academy:wafer"
+    },
+    "C": {
+      "item": "academy:energy_convert_component"
+    },
+    "D": {
+      "item": "academy:machine_frame"
+    }
   },
-  "result": {"id": "academy:solar_gen", "count": 1}
+  "result": {
+    "id": "academy:solar_gen",
+    "count": 1
+  }
 }

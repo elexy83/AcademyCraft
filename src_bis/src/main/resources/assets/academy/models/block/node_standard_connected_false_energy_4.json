@@ -1,0 +1,7 @@
+{
+  "parent": "academy:block/node_base",
+  "textures": {
+    "vert": "academy:blocks/node_top_0",
+    "side": "academy:blocks/node_standard_side_4"
+  }
+}

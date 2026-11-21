@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "academy:block/matrix"}}}
+{
+  "variants": {
+    "": {
+      "model": "academy:block/matrix"
+    }
+  }
+}

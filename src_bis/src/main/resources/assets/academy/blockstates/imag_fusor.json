@@ -1,1 +1,84 @@
-{"variants": {"": {"model": "academy:block/imag_fusor"}}}
+{
+  "variants": {
+    "facing=east,frame=0": {
+      "model": "academy:block/imag_fusor_frame_0",
+      "y": 90
+    },
+    "facing=east,frame=1": {
+      "model": "academy:block/imag_fusor_frame_1",
+      "y": 90
+    },
+    "facing=east,frame=2": {
+      "model": "academy:block/imag_fusor_frame_2",
+      "y": 90
+    },
+    "facing=east,frame=3": {
+      "model": "academy:block/imag_fusor_frame_3",
+      "y": 90
+    },
+    "facing=east,frame=4": {
+      "model": "academy:block/imag_fusor_frame_4",
+      "y": 90
+    },
+    "facing=west,frame=0": {
+      "model": "academy:block/imag_fusor_frame_0",
+      "y": 270
+    },
+    "facing=west,frame=1": {
+      "model": "academy:block/imag_fusor_frame_1",
+      "y": 270
+    },
+    "facing=west,frame=2": {
+      "model": "academy:block/imag_fusor_frame_2",
+      "y": 270
+    },
+    "facing=west,frame=3": {
+      "model": "academy:block/imag_fusor_frame_3",
+      "y": 270
+    },
+    "facing=west,frame=4": {
+      "model": "academy:block/imag_fusor_frame_4",
+      "y": 270
+    },
+    "facing=north,frame=0": {
+      "model": "academy:block/imag_fusor_frame_0",
+      "y": 0
+    },
+    "facing=north,frame=1": {
+      "model": "academy:block/imag_fusor_frame_1",
+      "y": 0
+    },
+    "facing=north,frame=2": {
+      "model": "academy:block/imag_fusor_frame_2",
+      "y": 0
+    },
+    "facing=north,frame=3": {
+      "model": "academy:block/imag_fusor_frame_3",
+      "y": 0
+    },
+    "facing=north,frame=4": {
+      "model": "academy:block/imag_fusor_frame_4",
+      "y": 0
+    },
+    "facing=south,frame=0": {
+      "model": "academy:block/imag_fusor_frame_0",
+      "y": 180
+    },
+    "facing=south,frame=1": {
+      "model": "academy:block/imag_fusor_frame_1",
+      "y": 180
+    },
+    "facing=south,frame=2": {
+      "model": "academy:block/imag_fusor_frame_2",
+      "y": 180
+    },
+    "facing=south,frame=3": {
+      "model": "academy:block/imag_fusor_frame_3",
+      "y": 180
+    },
+    "facing=south,frame=4": {
+      "model": "academy:block/imag_fusor_frame_4",
+      "y": 180
+    }
+  }
+}

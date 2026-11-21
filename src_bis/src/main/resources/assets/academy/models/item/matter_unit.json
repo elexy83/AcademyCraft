@@ -1,1 +1,35 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "academy:item/matter_unit"}}
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "academy:items/matter_unit"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "academy:meta": 1
+      },
+      "model": "academy:item/matter_unit_phase_liquid_0"
+    },
+    {
+      "predicate": {
+        "academy:meta": 1,
+        "frame": 1
+      },
+      "model": "academy:item/matter_unit_phase_liquid_1"
+    },
+    {
+      "predicate": {
+        "academy:meta": 1,
+        "frame": 2
+      },
+      "model": "academy:item/matter_unit_phase_liquid_2"
+    },
+    {
+      "predicate": {
+        "academy:meta": 1,
+        "frame": 3
+      },
+      "model": "academy:item/matter_unit_phase_liquid_3"
+    }
+  ]
+}

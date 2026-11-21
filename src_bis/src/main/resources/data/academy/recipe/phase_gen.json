@@ -1,10 +1,23 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["FRF", "RER", "FRF"],
+  "category": "misc",
+  "pattern": [
+    "ABA",
+    "C C"
+  ],
   "key": {
-    "F": {"item": "academy:machine_frame"},
-    "R": {"item": "academy:reso_crystal"},
-    "E": {"item": "academy:energy_convert_component"}
+    "A": {
+      "item": "academy:crystal_low"
+    },
+    "B": {
+      "item": "academy:machine_frame"
+    },
+    "C": {
+      "item": "academy:matter_unit"
+    }
   },
-  "result": {"id": "academy:phase_gen", "count": 1}
+  "result": {
+    "id": "academy:phase_gen",
+    "count": 1
+  }
 }

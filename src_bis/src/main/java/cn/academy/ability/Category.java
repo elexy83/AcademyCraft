@@ -1,22 +1,22 @@
 package cn.academy.ability;
 
+import cn.academy.ACConfig;
+import cn.academy.Resources;
+import cn.lambdalib2.util.Color;
+import cn.lambdalib2.util.Colors;
+import cn.lambdalib2.util.I18n;
+import cn.lambdalib2.util.SideUtils;
+import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * An Ability Category. Describes the skills that this category contains and various info.
- * Register via {@link CategoryManager#register(Category)} at mod init stage.
- *
- * Port notes:
- * - SideUtils.isClient() replaced with FabricLoader.getInstance().getEnvironmentType().
- * - org.lwjgl.util.Color removed; colorStyle stored as packed int RGBA.
- * - Resources.getTexture() replaced with AcademyCraft.id()-based Identifier.
- * - I18n.translateToLocal() replaced with net.minecraft.text.Text.translatable().
+ * An Ability Category. Describes the skills that this category contains and the various other info.
+ * You should use {@link CategoryManager#register(Category)} at mod init stage to register a category.
+ * @author WeAthFolD
  */
 public class Category {
 
@@ -24,39 +24,65 @@ public class Category {
     private final List<Controllable> ctrlList = new ArrayList<>();
 
     private final String name;
+
     int catID = -1;
 
+    // icon is displayed in developer and many other places, and overlay icon is used for culling effect on the CPBar.
     protected Identifier icon, overlay, developerIcon;
 
-    /** RGBA color style packed as 0xRRGGBBAA. Default white (opaque). */
-    private int colorStyle;
+    /**
+     * Port: true for the categories that are not part of the original mod (Mental Out). They get their ids after the
+     * original categories (see CategoryManager#bake), so the saved ids of the original ones never change.
+     */
+    protected boolean addedContent = false;
 
-    public Category(String name) {
-        this.name = name;
-        this.icon = initIcon();
-        this.overlay = initOverlayIcon();
-        this.developerIcon = initDeveloperIcon();
+    /**
+     * Port: the order of the added categories (1: Mental Out, 2: Hydro Hand...). They are baked in this order, not by
+     * name, so that adding a category never changes the saved id of an earlier one.
+     */
+    protected int addedOrder = 0;
+
+    public boolean isAddedContent() {
+        return addedContent;
     }
 
-    /** Set color style (alpha defaults to 255). */
+    /**
+     * The color style of this category. Used in many various places for rendering, like screen overlay.
+     * (client only)
+     */
+    private Color colorStyle;
+
+    public Category(String _name) {
+        name = _name;
+        icon = initIcon();
+        overlay = initOverlayIcon();
+        developerIcon = initDeveloperIcon();
+        if (SideUtils.isClientEnvironment()) {
+            colorStyle = Colors.white();
+        }
+    }
+
     public void setColorStyle(int r, int g, int b) {
-        setColorStyle(r, g, b, 255);
+        setColorStyle(r, g, b, 0);
     }
 
     public void setColorStyle(int r, int g, int b, int a) {
-        this.colorStyle = ((r & 0xFF) << 24) | ((g & 0xFF) << 16) | ((b & 0xFF) << 8) | (a & 0xFF);
+        if (SideUtils.isClientEnvironment()) {
+            colorStyle.set(r, g, b, a);
+        }
     }
 
-    /** @return packed RGBA int */
-    public int getColorStyle() {
+    public Color getColorStyle() {
         return colorStyle;
     }
 
     public void addSkill(Skill skill) {
         if (getSkill(skill.getName()) != null)
-            throw new RuntimeException("Duplicate skill " + skill.getName() + " in category " + name);
+            throw new RuntimeException("Duplicating skill " + skill.getName() + "!!");
+
         skillList.add(skill);
         addControllable(skill);
+
         skill.addedSkill(this, skillList.size() - 1);
     }
 
@@ -83,6 +109,9 @@ public class Category {
         return null;
     }
 
+    /**
+     * Get an <b>immutable</b> list of skills in this category.
+     */
     public List<Skill> getSkillList() {
         return ImmutableList.copyOf(skillList);
     }
@@ -104,43 +133,62 @@ public class Category {
         c.addedControllable(this, ctrlList.size() - 1);
     }
 
+    /**
+     * Get the controllable with given id.
+     */
     public Controllable getControllable(int id) {
-        if (id < 0 || id >= ctrlList.size())
+        if (id < 0)
             return null;
-        return ctrlList.get(id);
+        if (ctrlList.size() > id)
+            return ctrlList.get(id);
+        return null;
     }
 
+    public float getProgIncrRate() {
+        return (float) Preconditions.checkNotNull(ACConfig.instance().getConfig("ac.ability.category." + name)).getDouble("common.prog_incr_rate");
+    }
+
+    /**
+     * Get the immutable controllable list of this category.
+     */
     public List<Controllable> getControllableList() {
         return ImmutableList.copyOf(ctrlList);
     }
 
-    public Identifier getIcon()           { return icon; }
-    public Identifier getDeveloperIcon()  { return developerIcon; }
-    public Identifier getOverlayIcon()    { return overlay; }
+    public Identifier getIcon() {
+        return icon;
+    }
 
-    public String getName() { return name; }
+    public Identifier getDeveloperIcon() {
+        return developerIcon;
+    }
 
-    public String getDisplayName() {
-        return "ac.ability." + name + ".name"; // use as translation key
+    public Identifier getOverlayIcon() {
+        return overlay;
     }
 
     /**
-     * @return The progress increment rate configured for this category.
-     * TODO: read from TOML/JSON config once ACConfig is ported.
+     * @return The internal name (or identifier) of this Category.
      */
-    public float getProgIncrRate() {
-        return 1.0f; // placeholder; original read from Typesafe Config
+    public String getName() {
+        return name;
     }
 
+    public String getDisplayName() {
+        return I18n.translateToLocal("ac.ability." + name + ".name");
+    }
+
+    // Path init
     protected Identifier initIcon() {
-        return Identifier.of(cn.academy.AcademyCraft.MOD_ID, "textures/abilities/" + name + "/icon.png");
+        return Resources.getTexture("abilities/" + name + "/icon");
     }
 
     protected Identifier initOverlayIcon() {
-        return Identifier.of(cn.academy.AcademyCraft.MOD_ID, "textures/abilities/" + name + "/icon_overlay.png");
+        return Resources.getTexture("abilities/" + name + "/icon_overlay");
     }
 
     protected Identifier initDeveloperIcon() {
-        return Identifier.of(cn.academy.AcademyCraft.MOD_ID, "textures/guis/icons/icon_" + name + ".png");
+        return Resources.getTexture("guis/icons/icon_" + name);
     }
+
 }

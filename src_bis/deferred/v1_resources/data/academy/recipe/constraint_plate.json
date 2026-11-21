@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["CCC"],
+  "key": {
+    "C": {"item": "academy:constraint_ingot"}
+  },
+  "result": {"id": "academy:constraint_plate", "count": 2}
+}

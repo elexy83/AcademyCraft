@@ -1,1 +1,6 @@
-{"parent": "minecraft:block/cube_all", "textures": {"all": "academy:block/dev_normal"}}
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "academy:blocks/dev_normal"
+  }
+}

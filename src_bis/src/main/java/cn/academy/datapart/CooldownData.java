@@ -1,67 +1,185 @@
 package cn.academy.datapart;
 
-import cn.academy.ability.Skill;
-import com.mojang.serialization.Codec;
+import cn.academy.ability.Controllable;
+import cn.academy.event.ability.CategoryChangeEvent;
+import cn.lambdalib2.s11n.SerializeIncluded;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.s11n.network.NetworkS11n.ContextException;
+import cn.lambdalib2.s11n.network.NetworkS11n.NetS11nAdaptor;
+import cn.lambdalib2.datapart.DataPart;
+import cn.lambdalib2.datapart.EntityData;
+import cn.lambdalib2.datapart.RegDataPart;
+import cn.lambdalib2.util.TickScheduler;
+import com.google.common.base.Preconditions;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.util.Side;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
+import static com.google.common.base.Preconditions.checkArgument;
+
 /**
- * Tracks cooldown timers for individual skills.
- *
- * Port notes: Fabric AttachmentType replacement for LambdaLib2 DataPart.
+ * Handles player cooldown data and update.
  */
-public class CooldownData {
+@RegDataPart(PlayerEntity.class)
+public class CooldownData extends DataPart<PlayerEntity> {
 
-    public static final Codec<CooldownData> CODEC = Codec.unit(CooldownData::new);
-
-    /** Maps skill full name → remaining cooldown ticks. */
-    private final Map<String, Integer> cooldowns = new HashMap<>();
-
-    public CooldownData() {}
-
-    public static CooldownData get(PlayerEntity player) {
-        return player.getAttachedOrCreate(ACDataAttachments.COOLDOWN_DATA);
+    public static CooldownData of(PlayerEntity player) {
+        return EntityData.get(player).getPart(CooldownData.class);
     }
 
-    public static CooldownData of(PlayerEntity player) { return get(player); }
+    /* @StateEventCallback */
+    public static void _init() {
+        NetworkS11n.addDirect(SkillCooldown.class, new NetS11nAdaptor<SkillCooldown>() {
+            @Override
+            public void write(ByteBuf buf, SkillCooldown obj) {
+                buf.writeShort(obj.maxTick).writeShort(obj.tickLeft);
+            }
 
-    public void set(Skill skill, int ticks) { setCooldown(skill, ticks); }
-
-    public boolean isCoolingDown(Skill skill) {
-        return getCooldown(skill) > 0;
+            @Override
+            public SkillCooldown read(ByteBuf buf) throws ContextException {
+                return new SkillCooldown(buf.readShort(), buf.readShort());
+            }
+        });
     }
 
-    public int getCooldown(Skill skill) {
-        return cooldowns.getOrDefault(skill.getFullName(), 0);
+    private static final SkillCooldown EMPTY_COOLDOWN = new SkillCooldown(100, 0);
+
+    @SerializeIncluded
+    private Map<Integer, SkillCooldown> cooldownMap = new HashMap<>();
+    private final TickScheduler scheduler = new TickScheduler();
+
+    {
+        setTick(true);
+
+        scheduler.everyTick().run(() -> {
+            for (Iterator<SkillCooldown> itr = cooldownMap.values().iterator();
+                 itr.hasNext(); ) {
+                SkillCooldown cd = itr.next();
+                --cd.tickLeft;
+
+                if (cd.tickLeft <= 0) {
+                    itr.remove();
+                }
+            }
+        });
+
+        scheduler.every(15).atOnly(Side.SERVER).run(this::sync);
     }
 
-    public void setCooldown(Skill skill, int ticks) {
-        if (ticks <= 0) cooldowns.remove(skill.getFullName());
-        else cooldowns.put(skill.getFullName(), ticks);
-    }
-
-    /** Called each server tick. */
+    @Override
     public void tick() {
-        cooldowns.replaceAll((k, v) -> v - 1);
-        cooldowns.entrySet().removeIf(e -> e.getValue() <= 0);
+        scheduler.runTick();
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound tag = new NbtCompound();
-        NbtCompound cdTag = new NbtCompound();
-        cooldowns.forEach((k, v) -> cdTag.putInt(k, v));
-        tag.put("cooldowns", cdTag);
-        return tag;
+    @Override
+    public void onPlayerDead() {
+        cooldownMap.clear();
     }
 
-    public static CooldownData fromNbt(NbtCompound tag) {
-        CooldownData data = new CooldownData();
-        NbtCompound cdTag = tag.getCompound("cooldowns");
-        for (String key : cdTag.getKeys())
-            data.cooldowns.put(key, cdTag.getInt(key));
-        return data;
+    public void set(Controllable ctrl, int cd) {
+        setSub(ctrl, 0, cd);
+    }
+
+    /**
+     *
+     * @param ctrl The skill
+     * @param id The sub id for this skill. 0 is reserved for skill itself.
+     * @throws IllegalArgumentException if id < 0
+     */
+    public void setSub(Controllable ctrl, int id, int cd) {
+        Preconditions.checkArgument(id >= 0);
+
+        doSet(ctrl, id, cd);
+
+        if (isClient()) {
+            sendMessage("cross", ctrl, id, cd);
+        } else {
+            sendToLocal("cross", ctrl, id, cd);
+        }
+    }
+
+    public boolean isInCooldown(Controllable ctrl) {
+        return isInCooldown(ctrl, 0);
+    }
+
+    public boolean isInCooldown(Controllable ctrl, int id) {
+        return getSub(ctrl, id) != EMPTY_COOLDOWN;
+    }
+
+    public SkillCooldown get(Controllable ctrl) {
+        return getSub(ctrl, 0);
+    }
+
+    /**
+     * @return The cooldown info for a skill. Always not null.
+     */
+    public SkillCooldown getSub(Controllable ctrl, int id) {
+        int sid = toID(ctrl, id);
+        return cooldownMap.containsKey(sid) ? cooldownMap.get(sid) : EMPTY_COOLDOWN;
+    }
+
+    public void clear() {
+        cooldownMap.clear();
+    }
+
+    private void doSet(Controllable ctrl, int id, int cd) {
+        SkillCooldown data = getSub(ctrl, id);
+        if (data == EMPTY_COOLDOWN) {
+            cooldownMap.put(toID(ctrl, id), new SkillCooldown(cd, cd));
+        } else {
+            data.maxTick = Math.max(cd, data.maxTick);
+            data.tickLeft = Math.max(cd, data.tickLeft);
+        }
+    }
+
+    private int toID(Controllable ctrl, int id) {
+        return ctrl.getControlID() << 2 + id;
+    }
+
+    @Listener(channel="cross", side={Side.CLIENT, Side.SERVER})
+    private void hCrossSet(Controllable ctrl, int id, int cd) {
+        doSet(ctrl, id, cd);
+    }
+
+    public static class SkillCooldown {
+        private int tickLeft;
+        private int maxTick;
+
+        private SkillCooldown(int maxTick) {
+            this(maxTick, maxTick);
+        }
+
+        private SkillCooldown(int maxTick, int tickLeft) {
+            checkArgument(maxTick >= 0);
+            this.maxTick = maxTick;
+            this.tickLeft = tickLeft;
+        }
+
+        public int getTickLeft() {
+            return tickLeft;
+        }
+
+        public int getMaxTick() {
+            return maxTick;
+        }
+    }
+
+    public enum _Events {
+        /* @RegEventHandler */
+        instance;
+
+        @SubscribeEvent
+        public void onCategoryChange(CategoryChangeEvent evt) {
+            if (!evt.player.getWorld().isClient) {
+                CooldownData.of(evt.player).clear();
+            }
+        }
+
     }
 }

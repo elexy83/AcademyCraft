@@ -1,0 +1,19 @@
+{
+  "parent": "academy:root",
+  "display": {
+    "icon": {
+      "id": "academy:induction_factor"
+    },
+    "title": {
+      "translate": "advancements.general.getting_factor"
+    },
+    "description": {
+      "translate": "advancements.general.getting_factor.desc"
+    }
+  },
+  "criteria": {
+    "getting_factor": {
+      "trigger": "academy:getting_factor"
+    }
+  }
+}

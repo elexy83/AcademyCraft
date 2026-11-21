@@ -1,1 +1,5 @@
-{"parent": "minecraft:block/cube_all", "textures": {"all": "academy:block/imag_phase"}}
+{
+  "textures": {
+    "particle": "academy:blocks/black"
+  }
+}

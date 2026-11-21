@@ -1,31 +1,35 @@
 package cn.academy.entity;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.lambdalib2.render.mc.IRenderPass;
+import cn.lambdalib2.util.VecUtils;
+import cn.lambdalib2.util.entityx.EntityAdvanced;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * Client-side diamond shield visual floating in front of the caster.
- * Follows player position and look direction each tick.
- * Original: EntityDiamondShield.java (Forge 1.12.2)
+ * @author WeAthFolD
+ * <p>
+ * (client only) setSize(SIZE, SIZE): dimensions of the entity type.
  */
-public class EntityDiamondShield extends LocalEntity {
-
+public class EntityDiamondShield extends EntityAdvanced implements IRenderPass
+{
     public static final float SIZE = 1.8f;
 
-    private final PlayerEntity player;
+    final PlayerEntity player;
 
-    public EntityDiamondShield(EntityType<?> type, World world) {
+    public EntityDiamondShield(EntityType<? extends EntityDiamondShield> type, World world) {
         super(type, world);
-        this.player = null;
+        player = null;
     }
 
-    public EntityDiamondShield(EntityType<?> type, PlayerEntity player) {
-        super(type, player.getWorld());
-        this.player = player;
+    public EntityDiamondShield(PlayerEntity _player) {
+        super(ACEntities.DIAMOND_SHIELD, _player.getWorld());
+        player = _player;
+        setPosition(player.getX(), player.getY(), player.getZ());
+        ignoreCameraFrustum = true;
         updatePos();
     }
 
@@ -36,13 +40,22 @@ public class EntityDiamondShield extends LocalEntity {
     }
 
     private void updatePos() {
-        if (player == null) return;
-        Vec3d look  = player.getRotationVec(1.0f);
-        Vec3d pos   = player.getPos().add(0, 1.1, 0).add(look);
-        setPosition(pos);
-        setYaw(player.headYaw);
-        setPitch(player.getPitch());
+        Vec3d pos =
+            VecUtils.add(player.getPos().add(0, 1.1, 0), VecUtils.multiply(player.getRotationVector(), 1));
+        // posX = ... of 1.12 (the bounding box isn't moved)
+        this.setPos(pos.x, pos.y, pos.z);
+        this.setYaw(player.getHeadYaw());
+        this.setPitch(player.getPitch());
     }
 
-    public PlayerEntity getOwner() { return player; }
+    @Override
+    public boolean shouldRenderInPass(int pass) {
+        return pass == 1;
+    }
+
+    @Override
+    protected void readCustomDataFromNbt(NbtCompound tag) {}
+
+    @Override
+    protected void writeCustomDataToNbt(NbtCompound tag) {}
 }

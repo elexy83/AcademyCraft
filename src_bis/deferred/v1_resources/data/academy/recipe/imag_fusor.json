@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["FSF", "SES", "FSF"],
+  "key": {
+    "F": {"item": "academy:machine_frame"},
+    "S": {"item": "academy:imag_silicon_ingot"},
+    "E": {"item": "academy:energy_convert_component"}
+  },
+  "result": {"id": "academy:imag_fusor", "count": 1}
+}

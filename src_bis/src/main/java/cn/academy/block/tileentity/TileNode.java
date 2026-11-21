@@ -1,146 +1,221 @@
 package cn.academy.block.tileentity;
 
-import cn.academy.ACBlockEntities;
+import cn.academy.block.ACTileEntities;
 import cn.academy.block.block.BlockNode;
-import cn.academy.energy.api.block.IWirelessNode;
+import cn.academy.block.block.BlockNode.NodeType;
+import cn.academy.energy.api.IFItemManager;
 import cn.academy.energy.api.WirelessHelper;
+import cn.academy.energy.api.block.IWirelessNode;
 import cn.academy.energy.impl.WirelessNet;
+import cn.lambdalib2.s11n.network.NetworkMessage;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.s11n.network.TargetPoints;
+import cn.lambdalib2.util.ITickable;
+import cn.lambdalib2.util.Side;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.inventory.Inventories;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.listener.ClientPlayPacketListener;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.screen.NamedScreenHandlerFactory;
-import net.minecraft.text.Text;
-import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
-import org.jetbrains.annotations.Nullable;
 
 /**
- * Tile entity for the Wireless Energy Node block.
+ * @author WeathFolD
  *
- * Port notes:
- * - TileInventory (LambdaLib2 custom) → plain BlockEntity + DefaultedList<ItemStack>.
- * - NetworkMessage @Listener → explicit packet (BlockEntityUpdateS2CPacket).
- * - ITickable.update() → tick() called by BlockNode.getTicker().
- * - getBlockMetadata() for NodeType → stored as a field set at construction from block instance.
- * - shouldRefresh() → not needed; Fabric handles this automatically.
- *
- * TODO: implement NamedScreenHandlerFactory for GUI (ContainerNode → ScreenHandler).
  */
-public class TileNode extends BlockEntity implements IWirelessNode {
+public class TileNode extends TileInventory implements IWirelessNode, ITickable  {
 
-    public final BlockNode.NodeType nodeType;
+    static IFItemManager itemManager = IFItemManager.instance;
+    static final String MSG_SYNC = "sync";
+    protected double energy;
 
-    protected double energy = 0;
-    private String nodeName = "Unnamed";
+    private int updateTicker;
     private String password = "";
+
+    /**
+     * Client-only flag. Only *roughly* indicates whether the block is linked.
+     * Used for just rendering.
+     */
+    public boolean enabled = false;
+
+    public boolean chargingIn = false;
+
+    public boolean chargingOut = false;
     private String placerName = "";
 
-    /** Client-side flag: roughly whether this node is linked to a network. */
-    public boolean enabled = false;
-    public boolean chargingIn = false;
-    public boolean chargingOut = false;
-
-    private int updateTicker = 0;
-
-    private final DefaultedList<ItemStack> inventory = DefaultedList.ofSize(2, ItemStack.EMPTY);
-
-    public TileNode(BlockNode.NodeType type, BlockPos pos, BlockState state) {
-        super(ACBlockEntities.NODE, pos, state);
-        this.nodeType = type;
+    public TileNode(BlockPos pos, BlockState state) {
+        super(ACTileEntities.NODE, pos, state, "wireless_node", 2);
     }
 
-    public void tick(World world, BlockPos pos, BlockState state) {
-        if (world.isClient) return;
-        if (++updateTicker < 10) {
+    public void setPlacer(PlayerEntity player) {
+        placerName = player.getName().getString();
+    }
+
+    public String getPlacerName() {
+        return placerName;
+    }
+
+    @Override
+    public void update() {
+        if(!getWorld().isClient) {
+            ++updateTicker;
+            if(updateTicker == 10) {
+                updateTicker = 0;
+                WirelessNet net = WirelessHelper.getWirelessNet(this);
+                enabled = net != null;
+                NetworkMessage.sendToAllAround(TargetPoints.convert(this, 20),
+                        this, MSG_SYNC,
+                        enabled, chargingIn, chargingOut, energy, name, password, placerName);
+                rebuildBlockState();
+            }
+
             updateChargeIn();
             updateChargeOut();
-            return;
         }
-        updateTicker = 0;
-        updateChargeIn();
-        updateChargeOut();
+    }
 
-        WirelessNet net = WirelessHelper.getWirelessNet(this);
-        boolean wasEnabled = enabled;
-        enabled = net != null;
-
-        // Update blockstate if needed
-        boolean connected = state.get(cn.academy.block.block.BlockNode.CONNECTED);
-        int energyLevel = (int) Math.min(4, Math.round(4 * energy / getMaxEnergy()));
-        int stateLevel = state.get(cn.academy.block.block.BlockNode.ENERGY);
-        if (connected != enabled || stateLevel != energyLevel) {
-            world.setBlockState(pos,
-                    state.with(cn.academy.block.block.BlockNode.CONNECTED, enabled)
-                         .with(cn.academy.block.block.BlockNode.ENERGY, energyLevel), 3);
-        }
-
-        // Sync to clients
-        world.updateListeners(pos, state, state, 3);
+    public void setPassword(String _pass) {
+        password = _pass;
     }
 
     private void updateChargeIn() {
-        // TODO: implement item energy charging in (slot 0 → node)
+        ItemStack stack = this.getStack(0);
+        if(stack != null && itemManager.isSupported(stack)) {
+            //Charge into the node.
+            double req = Math.min(getBandwidth(), getMaxEnergy() - energy);
+            double pull = itemManager.pull(stack, req, false);
+
+            chargingIn = pull != 0;
+            this.setEnergy(energy + pull);
+        } else {
+            chargingIn = false;
+        }
     }
 
     private void updateChargeOut() {
-        // TODO: implement item energy charging out (node → slot 1)
+        ItemStack stack = this.getStack(1);
+        if(stack != null && itemManager.isSupported(stack)) {
+            double cur = getEnergy();
+            if(cur > 0) {
+                cur = Math.min(getBandwidth(), cur);
+                double left = itemManager.charge(stack, cur);
+
+                chargingOut = left != cur;
+                this.setEnergy(getEnergy() - (cur - left));
+            }
+        } else {
+            chargingOut = false;
+        }
     }
 
-    public void setPlacerName(String name) { this.placerName = name; }
-    public String getPlacerName() { return placerName; }
+    /** Server side, flags 0: the state isn't sent to the clients (they compute it, see hSync). */
+    private void rebuildBlockState() {
+        BlockState curState = getWorld().getBlockState(pos);
+        Block block = curState.getBlock();
+        // sometime block and tileentity are mismatch
+        if (block instanceof BlockNode) {
+            boolean lastConnected = curState.get(BlockNode.CONNECTED);
+            int lastPct = curState.get(BlockNode.ENERGY);
+            int pct = (int) Math.min(4, Math.round((4 * getEnergy() / getMaxEnergy())));
+            if (pct != lastPct || lastConnected != enabled) {
+                getWorld().setBlockState(pos,
+                        curState
+                                .with(BlockNode.CONNECTED, enabled)
+                                .with(BlockNode.ENERGY, pct),
+                        0);
+            }
+        }
+    }
 
-    // ---- IWirelessNode ----
-    @Override public double getMaxEnergy()   { return nodeType.maxEnergy; }
-    @Override public double getEnergy()      { return energy; }
-    @Override public void setEnergy(double v){ this.energy = Math.max(0, Math.min(getMaxEnergy(), v)); }
-    @Override public double getBandwidth()   { return nodeType.bandwidth; }
-    @Override public int getCapacity()       { return nodeType.capacity; }
-    @Override public double getRange()       { return nodeType.range; }
-    @Override public String getNodeName()    { return nodeName; }
-    @Override public String getPassword()    { return password; }
-    public void setNodeName(String n)        { this.nodeName = n; }
-    public void setPassword(String p)        { this.password = p; }
-
-    // ---- Inventory helpers ----
-    public DefaultedList<ItemStack> getInventory() { return inventory; }
-
-    // ---- NBT ----
     @Override
-    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
-        super.writeNbt(tag, registries);
-        tag.putDouble("energy", energy);
-        tag.putString("nodeName", nodeName);
-        tag.putString("password", password);
-        tag.putString("placer", placerName);
-        Inventories.writeNbt(tag, inventory, registries);
+    public double getMaxEnergy() {
+        return getNodeType().maxEnergy;
+    }
+
+    @Override
+    public double getEnergy() {
+        return energy;
+    }
+
+    @Override
+    public void setEnergy(double value) {
+        energy = value;
+        rebuildBlockState();
+    }
+
+    @Override
+    public double getBandwidth() {
+        return getNodeType().bandwidth;
+    }
+
+    @Override
+    public double getRange() {
+        return getNodeType().range;
+    }
+
+    /** getBlockMetadata of 1.12 was the node type (BlockNode#getMetaFromState). */
+    public NodeType getNodeType() {
+        return ((BlockNode) getCachedState().getBlock()).type;
     }
 
     @Override
     protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
         super.readNbt(tag, registries);
         energy = tag.getDouble("energy");
-        nodeName = tag.getString("nodeName");
+        name = tag.getString("nodeName");
         password = tag.getString("password");
         placerName = tag.getString("placer");
-        Inventories.readNbt(tag, inventory, registries);
-    }
-
-    @Nullable
-    @Override
-    public Packet<ClientPlayPacketListener> toUpdatePacket() {
-        return BlockEntityUpdateS2CPacket.create(this);
     }
 
     @Override
-    public NbtCompound toInitialChunkDataNbt(RegistryWrapper.WrapperLookup registries) {
-        return createNbt(registries);
+    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
+        super.writeNbt(tag, registries);
+        tag.putDouble("energy", energy);
+        tag.putString("nodeName", name);
+        tag.putString("password", password);
+        tag.putString("placer", placerName);
+    }
+
+    String name = "Unnamed";
+
+    @Override
+    public String getNodeName() {
+        return name;
+    }
+
+    @Override
+    public String getPassword() {
+        return password;
+    }
+
+    public void setNodeName(String name) {
+        this.name = name;
+    }
+
+    @Listener(channel=MSG_SYNC, side=Side.CLIENT)
+    void hSync(boolean enabled, boolean chargingIn, boolean chargingOut,
+               double energy, String name, String pass, String placerName) {
+        this.enabled = enabled;
+        this.chargingIn = chargingIn;
+        this.chargingOut = chargingOut;
+        this.energy = energy;
+        this.name = name;
+        this.password = pass;
+        this.placerName = placerName;
+
+        // getActualState of 1.12: the client renders the state computed from these values
+        BlockState state = getWorld().getBlockState(pos);
+        if (state.getBlock() instanceof BlockNode) {
+            BlockState actual = BlockNode.getActualState(state, this);
+            if (actual != state) {
+                getWorld().setBlockState(pos, actual, Block.NOTIFY_LISTENERS);
+            }
+        }
+    }
+
+    @Override
+    public int getCapacity() {
+        return getNodeType().capacity;
     }
 }

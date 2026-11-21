@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "AAA",
+    " A "
+  ],
+  "key": {
+    "A": {
+      "tag": "c:plates/iron"
+    }
+  },
+  "result": {
+    "id": "academy:mag_hook",
+    "count": 3
+  }
+}

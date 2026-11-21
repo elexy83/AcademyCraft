@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CRC",
+    "GBG",
+    "FFF"
+  ],
+  "key": {
+    "C": {
+      "item": "academy:constraint_plate"
+    },
+    "R": {
+      "item": "academy:resonance_component"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    },
+    "B": {
+      "item": "academy:brain_component"
+    },
+    "F": {
+      "item": "academy:machine_frame"
+    }
+  },
+  "result": {
+    "id": "academy:exterior_vat",
+    "count": 1
+  }
+}

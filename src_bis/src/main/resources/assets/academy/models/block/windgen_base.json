@@ -1,1 +1,6 @@
-{"parent": "minecraft:block/cube_all", "textures": {"all": "academy:block/windgen_base"}}
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "academy:blocks/windgen_base"
+  }
+}

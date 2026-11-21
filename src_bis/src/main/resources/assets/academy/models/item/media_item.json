@@ -1,1 +1,20 @@
-{"parent": "minecraft:item/generated", "textures": {"layer0": "academy:item/media_item"}}
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "academy:items/media_sisters_noise"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "academy:meta": 1
+      },
+      "model": "academy:item/media_1"
+    },
+    {
+      "predicate": {
+        "academy:meta": 2
+      },
+      "model": "academy:item/media_2"
+    }
+  ]
+}

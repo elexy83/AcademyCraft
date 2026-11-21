@@ -2,87 +2,361 @@ package cn.academy.ability.vanilla.teleporter.skill;
 
 import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
+import cn.academy.ability.context.ClientRuntime.ActivateHandlers;
+import cn.academy.ability.context.ClientRuntime.IActivateHandler;
 import cn.academy.ability.context.Context;
-import cn.academy.datapart.AbilityData;
-import cn.academy.datapart.CPData;
-import cn.academy.datapart.CooldownData;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.academy.ability.context.ContextManager;
+import cn.academy.ability.context.KeyDelegate;
+import cn.academy.event.ability.FlushControlEvent;
+import cn.academy.Resources;
+import cn.academy.client.sound.ACSounds;
+import cn.academy.entity.EntityTPMarking;
+import cn.academy.ability.vanilla.teleporter.util.GravityCancellor;
+import cn.academy.ability.vanilla.teleporter.util.TPSkillHelper;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.util.EntitySelectors;
+import cn.lambdalib2.util.MathUtils;
+import cn.lambdalib2.util.Raytrace;
+import cn.lambdalib2.util.VecUtils;
+import com.google.common.base.Preconditions;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.Identifier;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.math.BlockPos;
+import cn.lambdalib2.util.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.util.Side;
+
+import java.util.Optional;
+
+import static cn.lambdalib2.util.MathUtils.lerpf;
+
 
 /**
- * Flashing — Teleporter level 5.
- * Instant long-range teleport in look direction (up to 80 blocks).
- * No line-of-sight requirement — teleports to the furthest safe position.
- * CP: lerp(200, 130, exp). Overload: lerp(100, 60, exp). Cooldown: lerp(80, 40, exp).
- *
- * Port of Flashing.java (Forge 1.12.2).
+ * @author WeAthFolD
  */
 public class Flashing extends Skill {
 
-    public static final Flashing INSTANCE = new Flashing();
+    public static final Flashing instance = new Flashing();
 
-    private Flashing() { super("flashing", 5); }
+    private static final String
+            MSG_PERFORM = "perform",
+            KEY_GROUP = "TP_Flashing";
 
-    @Environment(EnvType.CLIENT)
-    @Override
-    public void activate(ClientRuntime rt, int keyID) {
-        activateSingleKey(rt, keyID, p -> new FlashContext(p, this));
+    private Flashing() {
+        super("flashing", 5);
     }
 
-    public static class FlashContext extends Context<Flashing> {
-
-        static final String MSG_PERFORM = "perform";
-
-        public FlashContext(PlayerEntity p, Flashing s) { super(p, s); }
-
         @Override
-        protected void initListeners() {
-            listen(MSG_KEYDOWN, args -> { if (isRemote()) sendToServer(MSG_PERFORM); });
-            listen(MSG_PERFORM, args -> { if (!isRemote()) s_perform(); });
-        }
+    public void activate(ClientRuntime rt, int keyID) {
+        rt.addKey(keyID, new KeyDelegate() {
+            @Override
+            public void onKeyDown() {
+                Optional<MainContext> opt = ContextManager.instance.find(MainContext.class);
+                if (!opt.isPresent()) {
+                    ContextManager.instance.activate(new MainContext(getPlayer()));
+                } else {
+                    opt.get().terminate();
+                }
 
-        private void s_perform() {
-            float exp      = AbilityData.get(player).getSkillExp(skill);
-            float range    = lerp(40, 80, exp);
-            float overload = lerp(100, 60, exp);
-            float cp       = lerp(200, 130, exp);
-
-            if (!CPData.get(player).perform(overload, cp)) { terminate(); return; }
-
-            Vec3d start = player.getEyePos();
-            Vec3d dir   = player.getRotationVec(1.0f);
-            Vec3d end   = start.add(dir.multiply(range));
-
-            // Find furthest clear spot along ray
-            BlockHitResult hit = player.getWorld().raycast(new RaycastContext(
-                    start, end, RaycastContext.ShapeType.COLLIDER,
-                    RaycastContext.FluidHandling.NONE, player));
-
-            Vec3d dest;
-            if (hit.getType() != HitResult.Type.MISS) {
-                // Step back slightly from block surface
-                dest = hit.getPos().subtract(dir.multiply(0.5));
-            } else {
-                dest = end;
+                MinecraftForge.EVENT_BUS.post(new FlushControlEvent());
             }
 
-            player.teleport(dest.x, dest.y, dest.z, false);
-            player.fallDistance = 0;
+            @Override
+            public Identifier getIcon() {
+                return instance.getHintIcon();
+            }
 
-            AbilityData.get(player).addSkillExp(player, skill, 0.003f);
-            CooldownData.of(player).set(skill, (int) lerp(80, 40, exp));
-            sendToClient(MSG_PERFORM);
-            terminate();
+            @Override
+            public int createID() {
+                return 0;
+            }
+
+            public Skill getSkill() {
+                return instance;
+            }
+        });
+    }
+
+    private static final Vec3d[] dirs = new Vec3d[] {
+            null,
+            new Vec3d(0, 0, -1),
+            new Vec3d(0, 0, 1),
+            new Vec3d(1, 0, 0),
+            new Vec3d(-1, 0, 0)
+    };
+
+    public static class MainContext extends Context {
+
+        int performingKey = -1;
+
+                EntityTPMarking marking;
+
+                GravityCancellor cancellor;
+
+                IActivateHandler activateHandler;
+
+        final float exp, consumption;
+        final float overload_start, consumption_start;
+        final int cooldown_time;
+        float overloadKeep;
+        final int max_time;
+        int ticks = 0;
+
+        public MainContext(PlayerEntity player) {
+            super(player, instance);
+
+            exp = ctx.getSkillExp();
+            consumption = lerpf(13, 6, exp);
+            overload_start = lerpf(250, 180, exp);
+            consumption_start = lerpf(80, 60, exp);
+            max_time = (int) lerpf(60, 150, exp);
+            cooldown_time = (int) lerpf(900, 400, exp);
         }
 
-        private static float lerp(float a, float b, float t) {
-            return a + (b - a) * Math.max(0, Math.min(1, t));
+        @Listener(channel=Context.MSG_MADEALIVE, side=Side.SERVER)
+        void serverMadeAlive() {
+            if(!ctx.consume(overload_start, consumption_start)) terminate(); else {
+                overloadKeep = ctx.cpData.getOverload();
+            }
         }
+
+                @Listener(channel=Context.MSG_MADEALIVE, side=Side.CLIENT)
+        void localMakeAlive() {
+            if (isLocal()) {
+                activateHandler = ActivateHandlers.terminatesContext(this);
+                clientRuntime().addActivateHandler(activateHandler);
+
+                final String[] strs = new String[] { null, "a", "d", "w", "s"};
+                MinecraftClient mc = MinecraftClient.getInstance();
+                net.minecraft.client.option.GameOptions settings = mc.options;
+                // KeyBinding#getKeyCode of 1.12: the bound key, as a key ID of the key system
+                final int[] keys = new int[] {
+                    -1,
+                    keyCode(settings.leftKey),
+                    keyCode(settings.rightKey),
+                    keyCode(settings.forwardKey),
+                    keyCode(settings.backKey)
+                };
+                for (int i = 0; i < 4; ++i) {
+                    final int localid = i + 1;
+                    clientRuntime().addKey(KEY_GROUP, keys[localid], new KeyDelegate() {
+                        @Override
+                        public void onKeyDown() {
+                            localStart(localid);
+                        }
+                        @Override
+                        public void onKeyUp() {
+                            localEnd(localid);
+                        }
+                        @Override
+                        public void onKeyAbort() {
+                            localAbort(localid);
+                        }
+                        @Override
+                        public Identifier getIcon() {
+                            return Resources.getTexture("abilities/teleporter/flashing/" + strs[localid]);
+                        }
+
+                        @Override
+                        public int createID() {
+                            return localid;
+                        }
+
+                        public Skill getSkill() {
+                            return instance;
+                        }
+                    });
+                }
+            }
+        }
+
+                void localStart(int keyid) {
+            performingKey = keyid;
+
+            startEffects();
+        }
+
+                void localEnd(int keyid) {
+            if (keyid != performingKey) {
+                return;
+            }
+
+            endEffects();
+
+            sendToServer(MSG_PERFORM, performingKey);
+
+            performingKey = -1;
+        }
+
+                void localAbort(int localid) {
+            if (performingKey == localid) {
+                performingKey = -1;
+                endEffects();
+            }
+        }
+
+                @Listener(channel=MSG_TICK, side=Side.CLIENT)
+        void localTick() {
+            if (isLocal()) {
+                if (performingKey != -1 && !consume(true)) {
+                    performingKey = -1;
+                    endEffects();
+                } else {
+                    if (marking != null) {
+                        Vec3d dest = getDest(performingKey);
+                        marking.setPosition(dest.x, dest.y, dest.z);
+                    }
+                }
+
+                if (cancellor != null && cancellor.isDead())
+                    cancellor = null;
+            }
+        }
+
+        @Listener(channel=MSG_TICK, side=Side.SERVER)
+        void serverTick() {
+            if(ctx.cpData.getOverload() < overloadKeep) ctx.cpData.setOverload(overloadKeep);
+            if(ticks > max_time) terminate();
+            ticks++;
+        }
+
+        @Listener(channel=MSG_PERFORM, side=Side.SERVER)
+        void serverPerform(int keyid) {
+            if (ctx.consume(0, consumption)) {
+                Vec3d dest = getDest(keyid);
+                if(player.hasVehicle())
+                    player.stopRiding();
+                player.requestTeleport(dest.x, dest.y, dest.z); // setPositionAndUpdate
+                player.fallDistance = 0.0f;
+
+                ctx.addSkillExp(.002f);
+                TPSkillHelper.incrTPCount(player);
+
+                sendToClient(MSG_PERFORM);
+            }
+        }
+
+        @Listener(channel=MSG_PERFORM, side=Side.CLIENT)
+                void clientPerform() {
+            ACSounds.playClient(player, "tp.tp_flashing", SoundCategory.AMBIENT, 1.0f);
+            if (isLocal()) {
+                if (cancellor != null) {
+                    cancellor.setDead();
+                    cancellor = null;
+                }
+                cancellor = new GravityCancellor(player, 40);
+                MinecraftForge.EVENT_BUS.register(cancellor);
+            }
+        }
+
+        @Listener(channel=MSG_TERMINATED, side=Side.CLIENT)
+                void localTerminate() {
+            if (isLocal()) {
+                clientRuntime().removeActiveHandler(activateHandler);
+                clientRuntime().clearKeys(KEY_GROUP);
+                endEffects();
+            }
+        }
+
+        @Listener(channel=MSG_TERMINATED, side=Side.SERVER)
+        void serverTerminated() {
+            ctx.setCooldown(cooldown_time);
+        }
+
+                private void startEffects() {
+            endEffects();
+
+            marking = new EntityTPMarking(player);
+            Vec3d dest = getDest(performingKey);
+            marking.setPosition(dest.x, dest.y, dest.z);
+
+            world().spawnEntity(marking);
+        }
+
+                private void endEffects() {
+            if (marking != null) {
+                marking.discard();
+                marking = null;
+            }
+        }
+
+        private boolean consume(boolean simulate) {
+            return simulate ? ctx.canConsumeCP(consumption) : ctx.consume(0, consumption);
+        }
+
+        private Vec3d getDest(int keyid) {
+            Preconditions.checkState(keyid != -1);
+
+            double dist = lerpf(12, 18, exp);
+
+            Vec3d dir = VecUtils.copy(dirs[keyid]);
+            dir = VecUtils.rotateAroundZ(dir, player.getPitch() * MathUtils.PI_F / 180)
+                    .rotateY((-90 - player.getYaw()) * MathUtils.PI_F / 180);
+
+
+            Vec3d dst = VecUtils.add(player.getCameraPosVec(1F),VecUtils.multiply(dir, dist));
+            RayTraceResult mop = Raytrace.perform(player.getWorld(), player.getPos(),
+                    dst, EntitySelectors.living().and(EntitySelectors.exclude(player)));
+
+            double x, y, z;
+
+            if (mop.typeOfHit != RayTraceResult.Type.MISS) {
+                x = mop.hitVec.x;
+                y = mop.hitVec.y;
+                z = mop.hitVec.z;
+
+                if (mop.typeOfHit == RayTraceResult.Type.BLOCK) {
+                    switch (mop.sideHit) {
+                        case DOWN:
+                            y -= 1.0;
+                            break;
+                        case UP:
+                            y += 1.8;
+                            break;
+                        case NORTH:
+                            z -= .6;
+                            y = mop.hitVec.y + 1.7;
+                            break;
+                        case SOUTH:
+                            z += .6;
+                            y = mop.hitVec.y + 1.7;
+                            break;
+                        case WEST:
+                            x -= .6;
+                            y = mop.hitVec.y + 1.7;
+                            break;
+                        case EAST:
+                            x += .6;
+                            y = mop.hitVec.y + 1.7;
+                            break;
+                    }
+                    // check head
+                    if (mop.sideHit.getId() > 1) {
+                        int hx = (int) x, hy = (int) (y + 1), hz = (int) z;
+                        if (!player.getWorld().isAir(new BlockPos(hx, hy, hz))) {
+                            y -= 1.25;
+                        }
+                    }
+                } else {
+                    y += mop.entityHit.getStandingEyeHeight();
+                }
+            } else {
+                x = dst.x;
+                y = dst.y;
+                z = dst.z;
+            }
+
+            return new Vec3d(x, y, z);
+        }
+
+    }
+
+
+    private static int keyCode(net.minecraft.client.option.KeyBinding kb) {
+        return cn.lambdalib2.util.ControlOverrider.toKeyID(
+            ((cn.lambdalib2.mixin.client.KeyBindingAccessor) kb).ll2$getBoundKey());
     }
 }

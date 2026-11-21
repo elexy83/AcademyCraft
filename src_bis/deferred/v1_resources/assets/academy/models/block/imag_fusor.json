@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top":    "academy:block/machine_top",
+    "bottom": "academy:block/machine_bottom",
+    "side":   "academy:block/ief_off"
+  }
+}

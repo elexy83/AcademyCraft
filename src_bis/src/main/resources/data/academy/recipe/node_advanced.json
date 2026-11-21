@@ -1,10 +1,24 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["FSF", "SCS", "FSF"],
+  "category": "misc",
+  "pattern": [
+    "A",
+    "B",
+    "C"
+  ],
   "key": {
-    "F": {"item": "academy:machine_frame"},
-    "S": {"item": "academy:node_standard"},
-    "C": {"item": "academy:crystal_pure"}
+    "A": {
+      "item": "academy:crystal_pure"
+    },
+    "B": {
+      "item": "academy:resonance_component"
+    },
+    "C": {
+      "item": "academy:node_standard"
+    }
   },
-  "result": {"id": "academy:node_advanced", "count": 1}
+  "result": {
+    "id": "academy:node_advanced",
+    "count": 1
+  }
 }

@@ -1,20 +1,33 @@
 package cn.academy.ability.develop.condition;
 
 import cn.academy.ability.Skill;
-import cn.academy.ability.develop.IDeveloper;
 import cn.academy.datapart.AbilityData;
-import net.minecraft.text.Text;
+import cn.academy.ability.develop.IDeveloper;
+import net.minecraft.util.Identifier;
 
-/** Dev condition: player level must be >= the skill's required level. */
+/**
+ * @author WeAthFolD
+ */
 public class DevConditionLevel implements IDevCondition {
 
     @Override
-    public boolean accepts(AbilityData data, IDeveloper dev, Skill skill) {
-        return data.hasCategory() && data.getLevel() >= skill.getLevel();
+    public boolean accepts(AbilityData data, IDeveloper developer, Skill skill) {
+        return data.getLevel() >= skill.getLevel();
+    }
+    
+    @Override
+    public Identifier getIcon() {
+        return null;
     }
 
     @Override
-    public Text getDescription() {
-        return Text.translatable("ac.dev.cond.level");
+    public String getHintText() {
+        return null;
     }
+
+    @Override
+    public boolean shouldDisplay() {
+        return false;
+    }
+
 }

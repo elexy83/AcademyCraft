@@ -1,1 +1,52 @@
-{"variants": {"": {"model": "academy:block/imag_phase"}}}
+{
+  "variants": {
+    "level=0": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=1": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=2": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=3": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=4": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=5": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=6": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=7": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=8": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=9": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=10": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=11": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=12": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=13": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=14": {
+      "model": "academy:block/imag_phase"
+    },
+    "level=15": {
+      "model": "academy:block/imag_phase"
+    }
+  }
+}

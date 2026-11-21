@@ -1,59 +1,74 @@
 package cn.academy.item;
 
-import cn.academy.energy.api.block.ImagEnergyItem;
-import cn.academy.util.ItemNbtHelper;
+import cn.academy.energy.api.IFItemManager;
+import cn.academy.energy.api.item.ImagEnergyItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.nbt.NbtCompound;
 import net.minecraft.text.Text;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
- * Item that stores and transfers Imaginary Energy (TP).
- *
- * Port notes:
- * - addPropertyOverride (1.12.2 damage-based model) → use ModelPredicateProviderRegistry
- *   on client side (see AcademyCraftClient TODO) with "energy" predicate key.
- * - setMaxDamage for visual bar → energy stored in CUSTOM_DATA component "energy" tag;
- *   getDamage() override returns visual fill level.
- * - IFItemManager.instance → direct ImagEnergyItem interface methods.
+ * @author WeAthFolD
+ * <p>
+ * 1.21: the "energy" model predicate is registered client side (ItemModelPredicates, {@link #getEnergyProperty}).
  */
-public class ItemEnergyBase extends Item implements ImagEnergyItem {
+public class ItemEnergyBase extends Item implements ImagEnergyItem, ISubItems {
+
+    protected static IFItemManager itemManager = IFItemManager.instance;
 
     public final double maxEnergy;
     public final double bandwidth;
 
-    public ItemEnergyBase(double maxEnergy, double bandwidth) {
-        super(new Item.Settings().maxCount(1).maxDamage(13));
-        this.maxEnergy = maxEnergy;
-        this.bandwidth = bandwidth;
+    public ItemEnergyBase(double _maxEnergy, double _bandwidth) {
+        // setMaxStackSize(1); setMaxDamage(13)
+        this(new Item.Settings(), _maxEnergy, _bandwidth);
     }
 
-    // ---- ImagEnergyItem ----
-    @Override public double getMaxEnergy() { return maxEnergy; }
-    @Override public double getBandwidth() { return bandwidth; }
-
-    @Override
-    public double getEnergy(ItemStack stack) {
-        NbtCompound tag = ItemNbtHelper.getOrNull(stack);
-        return tag != null ? tag.getDouble("energy") : 0;
+    protected ItemEnergyBase(Item.Settings settings, double _maxEnergy, double _bandwidth) {
+        super(settings.maxCount(1).maxDamage(13));
+        maxEnergy = _maxEnergy;
+        bandwidth = _bandwidth;
     }
 
-    @Override
-    public void setEnergy(ItemStack stack, double value) {
-        NbtCompound tag = ItemNbtHelper.getOrCreate(stack);
-        tag.putDouble("energy", Math.max(0, Math.min(maxEnergy, value)));
-        ItemNbtHelper.set(stack, tag);
-        int dmg = (int) Math.round(13 * (1.0 - value / maxEnergy));
-        stack.setDamage(dmg);
+    /** The "energy" item property of the original. */
+    public static float getEnergyProperty(ItemStack stack) {
+        int damage = stack.getDamage();
+        if (damage < 3)
+            return 1.0f;
+        if (damage > 10)
+            return 0.0f;
+        return 0.5f;
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, Item.TooltipContext context, List<Text> tooltip, TooltipType type) {
-        double energy = getEnergy(stack);
-        tooltip.add(Text.translatable("ac.tooltip.energy",
-                String.format("%.0f", energy), String.format("%.0f", maxEnergy)));
+    public double getMaxEnergy() {
+        return maxEnergy;
     }
+
+    @Override
+    public double getBandwidth() {
+        return bandwidth;
+    }
+
+    @Override
+    public void getSubItems(Consumer<ItemStack> items)
+    {
+        ItemStack is = new ItemStack(this);
+        items.accept(is);
+        itemManager.charge(is, 0, true);
+
+        is = new ItemStack(this);
+        itemManager.charge(is, Double.MAX_VALUE, true);
+        items.accept(is);
+    }
+
+    /** addInformation of 1.12 */
+    @Override
+    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+        tooltip.add(Text.literal(itemManager.getDescription(stack)));
+    }
+
 }

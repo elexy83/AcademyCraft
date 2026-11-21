@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["FDF", "DND", "FDF"],
+  "key": {
+    "F": {"item": "academy:machine_frame"},
+    "D": {"item": "academy:data_chip"},
+    "N": {"item": "academy:node_advanced"}
+  },
+  "result": {"id": "academy:matrix", "count": 1}
+}

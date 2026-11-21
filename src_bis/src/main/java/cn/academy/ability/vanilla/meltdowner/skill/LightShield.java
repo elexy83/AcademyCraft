@@ -1,122 +1,220 @@
 package cn.academy.ability.vanilla.meltdowner.skill;
 
-import cn.academy.ability.AbilityContext;
 import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.context.Context;
-import cn.academy.datapart.AbilityData;
-import cn.academy.datapart.CPData;
-import cn.academy.datapart.CooldownData;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
+import cn.academy.ability.context.ContextManager;
+import cn.academy.client.render.particle.MdParticleFactory;
+import cn.academy.client.sound.ACSounds;
+import cn.academy.client.sound.FollowEntitySound;
+import cn.academy.entity.EntityMdShield;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.event.forge.LivingHurtEvent;
+import cn.lambdalib2.particle.Particle;
+import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
+import cn.lambdalib2.util.EntitySelectors;
+import cn.lambdalib2.util.MathUtils;
+import cn.lambdalib2.util.RandUtils;
+import cn.lambdalib2.util.Side;
+import cn.lambdalib2.util.VecUtils;
+import cn.lambdalib2.util.WorldUtils;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Box;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+
+import static cn.lambdalib2.util.MathUtils.lerpf;
+import static cn.lambdalib2.util.RandUtils.ranged;
 
 /**
- * Light Shield — Meltdowner level 2.
- * Hold key: projects a protective energy shield forward (±60° yaw arc).
- * Entities within 3 blocks in the arc take touch damage.
- * Incoming damage reduction: TODO — needs Fabric LivingEntityDamageEvent (not yet available
- * without mixin). The shield still functions as an offensive tool.
- *
- * Port of LightShield.java (Forge 1.12.2).
+ * Kept from the original: onPlayerAttacked uses the first alive shield context it finds, whoever was attacked.
  */
-public class LightShield extends Skill {
-
+public class LightShield extends Skill
+{
     public static final LightShield INSTANCE = new LightShield();
-
     private static final int ACTION_INTERVAL = 18;
 
-    private LightShield() { super("light_shield", 2); }
 
-    @Environment(EnvType.CLIENT)
-    @Override
-    public void activate(ClientRuntime rt, int keyID) {
-        activateSingleKey(rt, keyID, p -> new LSContext(p, this));
+    public LightShield()
+    {
+        super("light_shield", 2);
+        MinecraftForge.EVENT_BUS.register(this);
     }
 
-    public static class LSContext extends Context<LightShield> {
+    @Override
+    public void activate(ClientRuntime rt, int keyID)
+    {
+        activateSingleKey2(rt, keyID, LSContext::new);
+    }
 
-        private int   ticks       = 0;
-        private float exp         = 0f;
-        private float maxTime     = 120f;
+    @SubscribeEvent
+    public void onPlayerAttacked(LivingHurtEvent event) {
+        if(event.getEntityLiving() instanceof PlayerEntity)
+        {
+            Optional<LSContext> context = ContextManager.instance.find(LSContext.class);
+            if(context.isPresent())
+            {
+                event.setAmount(context.get().handleAttacked(event.getSource(), event.getAmount()));
+                if (event.getAmount() == 0)
+                    event.setCanceled(true);
+            }
+        }
+    }
+
+    public static class LSContext extends Context
+    {
+        private Predicate<Entity> basicSelector = EntitySelectors.everything();
+        private int ticks = 0;
+        private int lastAbsorb = -1;// The tick last the shield absorbed damage.
+        private float exp = ctx.getSkillExp();
+
+        private final float MAX_TIME = lerpf(120, 180, exp);
+        private int getCooldown(int ct){return (int)lerpf(2*ct, ct, exp);}
         private float overloadKeep = 0f;
 
-        public LSContext(PlayerEntity p, LightShield s) { super(p, s); }
-
-        @Override
-        protected void initListeners() {
-            listen(MSG_MADEALIVE,  args -> { if (!isRemote()) s_madeAlive();   });
-            listen(MSG_KEYUP,      args -> { if (isRemote())  terminate();     });
-            listen(MSG_KEYABORT,   args -> { if (isRemote())  terminate();     });
-            listen(MSG_TICK,       args -> { if (!isRemote()) s_tick();        });
-            listen(MSG_TERMINATED, args -> { if (!isRemote()) s_onEnd();       });
+        public LSContext(PlayerEntity p)
+        {
+            super(p, LightShield.INSTANCE);
         }
 
-        private void s_madeAlive() {
-            exp = AbilityData.get(player).getSkillExp(skill);
-            maxTime = lerp(120, 180, exp);
-            CPData cpData = CPData.get(player);
-            cpData.perform(lerp(110, 60, exp), 0);
-            overloadKeep = cpData.getOverload();
+        @Listener(channel=MSG_KEYUP, side=Side.CLIENT)
+        private void l_onEnd()
+        {
+            terminate();
         }
 
-        private void s_tick() {
-            exp = AbilityData.get(player).getSkillExp(skill);
-            CPData cpData = CPData.get(player);
-            if (cpData.getOverload() < overloadKeep) cpData.setOverload(overloadKeep);
-            ticks++;
+        @Listener(channel=MSG_KEYABORT, side=Side.CLIENT)
+        private void l_onAbort()
+        {
+            terminate();
+        }
 
-            if (ticks > maxTime) { terminate(); return; }
-            if (!cpData.perform(0, lerp(9, 4, exp))) { terminate(); return; }
+        @Listener(channel=MSG_MADEALIVE, side=Side.SERVER)
+        private void s_madeAlive()
+        {
+            float overload = lerpf(110, 60, exp);
+            ctx.consume(overload, 0);
+            overloadKeep = ctx.cpData.getOverload();
+        }
 
-            AbilityData.get(player).addSkillExp(player, skill, 1e-6f);
+        @Listener(channel=MSG_TICK, side=Side.SERVER)
+        private void s_tick()
+        {
+        if(ctx.cpData.getOverload() < overloadKeep)
+            ctx.cpData.setOverload(overloadKeep);
+        ticks += 1;
+        if(ticks > MAX_TIME)
+            terminate();
 
-            // Damage entities in the forward arc (±60° yaw, within 3 blocks)
-            Box aabb = player.getBoundingBox().expand(3);
-            List<Entity> nearby = player.getWorld().getOtherEntities(player, aabb,
-                e -> e.isAlive() && e instanceof LivingEntity);
-            AbilityContext ctx = AbilityContext.of(player, skill);
-            for (Entity e : nearby) {
-                if (isInShieldArc(e) && e instanceof LivingEntity le && le.hurtTime <= 0) {
-                    if (cpData.perform(getAbsorbOverload(), getAbsorbConsumption())) {
-                        ctx.attack(e, getTouchDamage());
-                        AbilityData.get(player).addSkillExp(player, skill, 0.001f);
-                    }
+        float cp = lerpf(9, 4, exp);
+        if (!ctx.consume(0, cp))
+            terminate();
+        ctx.addSkillExp(1e-6f);
+
+        // Find the entities that are 'colliding' with the shield.
+        List<Entity> candidates = WorldUtils.getEntities(player, 3, basicSelector.and(t -> isEntityReachable(t)).and(EntitySelectors.exclude(player)));
+        for (Entity e : candidates) {
+            if (e.timeUntilRegen <= 0 && ctx.consume(getAbsorbOverload(), getAbsorbConsumption()))
+            {
+                MDDamageHelper.attack(ctx, e, getTouchDamage());
+                ctx.addSkillExp(.001f);
+            }
+        }
+    }
+
+        @Listener(channel=MSG_TERMINATED, side=Side.SERVER)
+        private void s_onEnd(){
+
+        player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 100, 1));
+        ctx.setCooldown(getCooldown(ticks));
+    }
+
+        float handleAttacked(DamageSource src, float damage)
+        {
+            float result = damage;
+            if (damage == 0 || lastAbsorb != -1 && ticks - lastAbsorb <= ACTION_INTERVAL)
+                return damage;
+            Entity entity  = src.getSource(); // getImmediateSource of 1.12
+            boolean perform = false;
+            if (entity != null)
+            {
+                if (isEntityReachable(entity))
+                    perform = true;
+            }
+            else
+                perform = true;
+
+            if (perform)
+            {
+                lastAbsorb = ticks;
+                if (ctx.consume(getAbsorbConsumption(), getAbsorbOverload()))
+                {
+                    float amt = getAbsorbDamage();
+                    result -= Math.min(damage, amt);
                 }
+            }
+            ctx.addSkillExp(.001f);
+            return result;
+        }
+
+        private float getAbsorbDamage(){return lerpf(15, 50, exp);}
+
+        private float getTouchDamage(){return lerpf(2, 6, exp);}
+
+        private float getAbsorbOverload(){return lerpf(5, 3, exp);}
+
+        private float getAbsorbConsumption(){return lerpf(50, 30, exp);}
+
+        private boolean isEntityReachable(Entity e)
+        {
+            double dx = e.getX() - player.getX();
+            //dy = e.posY - player.posY,
+            double dz = e.getZ() - player.getZ();
+            double yaw = -MathUtils.toDegrees(Math.atan2(dx, dz));
+            return Math.abs(yaw - player.getYaw()) % 360 < 60;
+        }
+
+        /* @SideOnly(Side.CLIENT) */
+        private EntityMdShield shield;
+        /* @SideOnly(Side.CLIENT) */
+        private FollowEntitySound loopSound;
+
+        @Listener(channel=MSG_MADEALIVE, side=Side.CLIENT)
+        private void c_spawn()
+        {
+            shield = new EntityMdShield(player);
+            world().spawnEntity(shield);
+            ACSounds.playClient(player, "md.shield_startup", SoundCategory.AMBIENT, 0.5f);
+            loopSound = new FollowEntitySound(player, "md.shield_loop", SoundCategory.AMBIENT).setLoop();
+            ACSounds.playClient(loopSound);
+        }
+
+        @Listener(channel=MSG_TICK, side=Side.CLIENT)
+        private void c_update()
+        {
+            if (RandUtils.nextFloat() < 0.3f) {
+                double s = 0.5;
+                Vec3d mo = VecUtils.lookingPos(player, 1).add(
+                        ranged(-s, s), ranged(-s, s), ranged(-s, s)
+                );
+                Particle p = MdParticleFactory.INSTANCE.next(world(), new Vec3d(mo.x, mo.y, mo.z),
+                        new Vec3d(ranged(-.02, .02), ranged(-.01, .05), ranged(-.02, .02)));
+                world().spawnEntity(p);
             }
         }
 
-        private void s_onEnd() {
-            // Apply slowness after shield drop
-            if (player instanceof LivingEntity le)
-                le.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 100, 1));
-            int cooldown = (int) lerp(2 * ticks, ticks, exp);
-            CooldownData.of(player).set(skill, cooldown);
-        }
-
-        /** Entity is within ±60° yaw arc in front of player. */
-        private boolean isInShieldArc(Entity e) {
-            double dx  = e.getX() - player.getX();
-            double dz  = e.getZ() - player.getZ();
-            double yaw = -Math.toDegrees(Math.atan2(dx, dz));
-            double delta = Math.abs(yaw - player.getYaw()) % 360;
-            if (delta > 180) delta = 360 - delta;
-            return delta < 60;
-        }
-
-        private float getTouchDamage()         { return lerp(2, 6, exp); }
-        private float getAbsorbOverload()      { return lerp(5, 3, exp); }
-        private float getAbsorbConsumption()   { return lerp(50, 30, exp); }
-
-        private static float lerp(float a, float b, float t) {
-            return a + (b - a) * Math.max(0, Math.min(1, t));
+        @Listener(channel=MSG_TERMINATED, side=Side.CLIENT)
+        private void c_end(){
+            shield.discard();
+            loopSound.stop();
         }
     }
 }

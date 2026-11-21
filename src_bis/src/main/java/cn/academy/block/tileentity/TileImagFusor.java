@@ -1,251 +1,297 @@
 package cn.academy.block.tileentity;
 
-import cn.academy.ACBlockEntities;
 import cn.academy.ACItems;
-import cn.academy.AcademyCraft;
-import cn.academy.block.screen.ImagFusorScreenHandler;
+import cn.academy.block.ACTileEntities;
+import cn.academy.block.block.ACFluids;
+import cn.academy.block.block.BlockImagFusor;
+import cn.academy.client.sound.MachineSounds;
 import cn.academy.crafting.ImagFusorRecipes;
 import cn.academy.crafting.ImagFusorRecipes.IFRecipe;
-import cn.academy.energy.api.block.ImagEnergyItem;
+import cn.academy.energy.IFConstants;
 import cn.academy.item.ItemMatterUnit;
-import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
+import cn.academy.support.EnergyItemHelper;
+import cn.lambdalib2.fluids.FluidStack;
+import cn.lambdalib2.fluids.FluidTank;
+import cn.lambdalib2.util.StackUtils;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventories;
-import net.minecraft.inventory.Inventory;
+import net.minecraft.inventory.SidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.listener.ClientPlayPacketListener;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.screen.PropertyDelegate;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.util.math.Direction;
 
 /**
- * Imaginary Fusor tile entity — combines items with ImagProj liquid.
- * Port of TileImagFusor.java (Forge 1.12.2).
- * Slots: 0=INPUT, 1=OUTPUT, 2=IMAG_INPUT, 3=ENERGY_INPUT, 4=IMAG_OUTPUT
- * ImagProj liquid is stored as an integer (1 MatterUnit = 1000 units, max 8000).
+ * @author WeAthFolD
+ * <p>
+ * 1.21: Forge's IFluidHandler (fill / drain) is kept as plain methods over the Forge-like {@link FluidTank}.
  */
-public class TileImagFusor extends BlockEntity
-        implements Inventory, ExtendedScreenHandlerFactory<BlockPos> {
+public class TileImagFusor extends TileReceiverBase implements SidedInventory {
 
-    public static final int SLOT_INPUT        = 0;
-    public static final int SLOT_OUTPUT       = 1;
-    public static final int SLOT_IMAG_INPUT   = 2;
-    public static final int SLOT_ENERGY_INPUT = 3;
-    public static final int SLOT_IMAG_OUTPUT  = 4;
+    static final double WORK_SPEED = 1.0 / 120;
+    static final double CONSUME_PER_TICK = 12;
+    static final int SYNC_INTV = 5;
 
-    public static final int    TANK_SIZE        = 8000;
-    public static final int    PER_UNIT         = 1000;
-    public static final double WORK_TICKS       = 120.0;
-    public static final double CONSUME_PER_TICK = 12.0;
-    public static final double MAX_ENERGY       = 2000.0;
+    static final int TANK_SIZE = 8000;
+    static final int PER_UNIT = 1000;
 
-    private final DefaultedList<ItemStack> items = DefaultedList.ofSize(5, ItemStack.EMPTY);
+    //Inventory id:
+    public static final int
+        SLOT_INPUT = 0,
+        SLOT_OUTPUT = 1,
+        SLOT_IMAG_INPUT = 2,
+        SLOT_ENERGY_INPUT = 3,
+        SLOT_IMAG_OUTPUT = 4;
 
-    public int      liquidAmount = 0;
-    public double   workProgress = 0.0;
-    public double   energy       = 0.0;
-    @Nullable
-    public IFRecipe currentRecipe = null;
+    private final int[] slotsTop = {SLOT_INPUT, SLOT_IMAG_INPUT};
+    private final int[] slotsBottom = {SLOT_OUTPUT, SLOT_IMAG_OUTPUT, SLOT_ENERGY_INPUT};
+    private final int[] slotsOther = {SLOT_ENERGY_INPUT};
 
-    private int checkCooldown = 10;
+    protected FluidTank tank = new FluidTank(TANK_SIZE);
 
-    /** Syncs workProgress (×10000 as int), liquidAmount, energy to open screens. */
-    public final PropertyDelegate delegate = new PropertyDelegate() {
-        @Override public int get(int i) {
-            return switch (i) {
-                case 0 -> (int)(workProgress * 10000);
-                case 1 -> liquidAmount;
-                case 2 -> (int) energy;
-                default -> 0;
-            };
-        }
-        @Override public void set(int i, int v) {
-            switch (i) {
-                case 0 -> workProgress = v / 10000.0;
-                case 1 -> liquidAmount = v;
-                case 2 -> energy = v;
-            }
-        }
-        @Override public int size() { return 3; }
-    };
+    private IFRecipe currentRecipe;
+    private double workProgress;
+
+    private int checkCooldown = 10, syncCooldown = SYNC_INTV;
 
     public TileImagFusor(BlockPos pos, BlockState state) {
-        super(ACBlockEntities.IMAG_FUSOR, pos, state);
+        super(ACTileEntities.IMAG_FUSOR, pos, state, "imag_fusor", 5, 2000, IFConstants.LATENCY_MK1);
     }
 
-    // ---- Server tick ----
+    public int fill(FluidStack resource, boolean doFill) {
+        if(resource.getFluid() != ACFluids.fluidImagProj) {
+            return 0;
+        }
+        return tank.fill(resource, doFill);
+    }
 
-    public static void serverTick(World world, BlockPos pos, BlockState state, TileImagFusor self) {
-        // Drain energy from battery item
-        ItemStack bat = self.items.get(SLOT_ENERGY_INPUT);
-        if (cn.academy.energy.api.IFItemManager.instance.isSupported(bat)) {
-            double space = MAX_ENERGY - self.energy;
-            self.energy += cn.academy.energy.api.IFItemManager.instance.pull(bat, space, false);
+    public int getTankSize() {
+        return tank.getCapacity();
+    }
+
+    public int getLiquidAmount() {
+        return tank.getFluidAmount();
+    }
+
+    /**
+     * As has discussed, this should perform a fake drain-energy effect when crafting, and restore to the real energy when not.
+     * @return The energy for client-side display purpose.
+     */
+    public double getEnergyForDisplay() {
+        return getEnergy();
+    }
+
+    public FluidStack drain(FluidStack resource, boolean doDrain) {
+        if (resource.getFluid() != ACFluids.fluidImagProj)
+            return null;
+        return tank.drain(resource.amount, doDrain);
+    }
+
+    public FluidStack drain(int maxDrain, boolean doDrain) {
+        return tank.drain(maxDrain, doDrain);
+    }
+
+    @Override
+    public void update() {
+        super.update();
+
+        if (!isWorking()) {
+            // Match the work in server
+            if(!world.isClient) {
+                if(--checkCooldown <= 0) {
+                    checkCooldown = 10;
+                    if(!inventory[SLOT_INPUT].isEmpty()) {
+                        IFRecipe recipe = ImagFusorRecipes.INSTANCE.getRecipe(inventory[SLOT_INPUT]);
+                        if(recipe != null) {
+                            startWorking(recipe);
+                        }
+                    }
+                }
+
+            }
         }
 
-        // Convert MatterUnit (phase liquid) from IMAG_INPUT into internal liquid
-        self.tryConvertMatterUnit();
+        if(isWorking()) {
+            updateWork();
+        }
 
-        // Crafting
-        if (self.currentRecipe == null) {
-            if (--self.checkCooldown <= 0) {
-                self.checkCooldown = 10;
-                ItemStack input = self.items.get(SLOT_INPUT);
-                if (!input.isEmpty()) {
-                    IFRecipe recipe = ImagFusorRecipes.INSTANCE.getRecipe(input);
-                    if (recipe != null) self.currentRecipe = recipe;
+        // Update liquid
+        {
+            ItemStack imagOutStack = inventory[SLOT_IMAG_OUTPUT];
+            if(!inventory[SLOT_IMAG_INPUT].isEmpty() &&
+               (!imagOutStack.isEmpty() || imagOutStack.getCount() < imagOutStack.getMaxCount()) &&
+                getLiquidAmount() + PER_UNIT <= TANK_SIZE) {
+
+                this.tank.fill(new FluidStack(ACFluids.fluidImagProj, PER_UNIT), true);
+
+                inventory[SLOT_IMAG_INPUT].decrement(1);
+                if(inventory[SLOT_IMAG_INPUT].getCount() == 0)
+                    inventory[SLOT_IMAG_INPUT] = ItemStack.EMPTY;
+
+                if (imagOutStack.isEmpty()) {
+                    inventory[SLOT_IMAG_OUTPUT] = ACItems.matter_unit.create(ItemMatterUnit.MAT_NONE);
+                } else {
+                    imagOutStack.increment(1);
+                }
+
+            }
+        }
+
+        // Update energy
+        if(inventory[SLOT_ENERGY_INPUT] != null) {
+            double gain = EnergyItemHelper
+                    .pull(inventory[SLOT_ENERGY_INPUT], Math.min(getMaxEnergy() - getEnergy(), getBandwidth()), false);
+            this.injectEnergy(gain);
+        }
+
+
+        if (world.isClient) {
+            updateSounds();
+        }
+    }
+
+    //---Work API
+    /**
+     * @return The working progress, or 0.0 if isn't crafting
+     */
+    public double getWorkProgress() {
+        if(!world.isClient)
+            return isWorking() ? workProgress : 0.0;
+        else
+            return workProgress;
+    }
+
+    private void startWorking(IFRecipe recipe) {
+        currentRecipe = recipe;
+        workProgress = 0.0;
+    }
+
+    private void updateWork() {
+        // Check the input stack, and abort if item isnt there
+            // Also check whether the amount of Liquid is enough,
+            // and whether the output of currentRecipe can be outputed into outputslot
+            // Added by Shielian
+        if(inventory[0].isEmpty() || currentRecipe.consumeType.getItem() != inventory[0].getItem()
+                || this.pullEnergy(CONSUME_PER_TICK) != CONSUME_PER_TICK || this.getLiquidAmount() < currentRecipe.consumeLiquid
+                || (!inventory[SLOT_OUTPUT].isEmpty() && inventory[SLOT_OUTPUT].getItem() != currentRecipe.output.getItem())
+                ) {
+            abortWorking();
+            return;
+        }
+
+        if(!isActionBlocked()) {
+            workProgress += WORK_SPEED;
+            if(workProgress >= 1.0) {
+                endWorking();
+            }
+        }
+    }
+
+    private void endWorking() {
+        if(isWorking()) {
+            int drained = tank.drain(currentRecipe.consumeLiquid, true).amount;
+            if(!world.isClient) {
+                inventory[0].decrement(currentRecipe.consumeType.getCount());
+                if(inventory[0].getCount() <= 0)
+                    inventory[0]=ItemStack.EMPTY;
+
+                if(!inventory[1].isEmpty()) {
+                    inventory[1].increment(currentRecipe.output.getCount());
+                } else {
+                    inventory[1] = currentRecipe.output.copy();
                 }
             }
         }
 
-        if (self.currentRecipe != null) {
-            if (self.canProcess() && self.energy >= CONSUME_PER_TICK) {
-                self.energy -= CONSUME_PER_TICK;
-                self.workProgress += 1.0 / WORK_TICKS;
-                if (self.workProgress >= 1.0) self.finishWork();
-            } else {
-                self.currentRecipe = null;
-                self.workProgress = 0;
+        workProgress = 0.0;
+        currentRecipe = null;
+        checkCooldown = 0; // Avoid work pausing
+    }
+
+    private void abortWorking() {
+        workProgress = 0.0;
+        currentRecipe = null ;
+    }
+
+    public boolean isWorking() {
+        return currentRecipe != null;
+    }
+
+    public boolean isActionBlocked() {
+        return !isWorking() ||
+            (inventory[0].getCount() < currentRecipe.consumeType.getCount()) ||
+            (!inventory[1].isEmpty() && (!StackUtils.isStackDataEqual(inventory[1], currentRecipe.output) ||
+            inventory[1].getCount() + currentRecipe.output.getCount() > inventory[1].getMaxCount())) ||
+            currentRecipe.consumeLiquid > this.getLiquidAmount();
+    }
+
+    public IFRecipe getCurrentRecipe() {
+        return currentRecipe;
+    }
+
+    //---
+
+    @Override
+    protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
+        super.readNbt(tag, registries);
+        tank.readFromNBT(tag);
+        int curRcp = tag.getInt("_work_recipe");
+        if(curRcp==-1)
+            currentRecipe=null;
+        else
+            currentRecipe= ImagFusorRecipes.INSTANCE.getAllRecipe().get(curRcp);
+        workProgress = tag.getDouble("_work_progress");
+    }
+
+    @Override
+    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registries) {
+        super.writeNbt(tag, registries);
+        tank.writeToNBT(tag);
+        tag.putInt("_work_recipe", currentRecipe==null?-1:currentRecipe.getID());
+        tag.putDouble("_work_progress", workProgress);
+    }
+
+    /** Client: the block is re-rendered with its actual state (frame) after a sync. */
+    @Override
+    protected void onSync() {
+        BlockState state = getWorld().getBlockState(pos);
+        if (state.getBlock() instanceof BlockImagFusor) {
+            BlockState actual = BlockImagFusor.getActualState(state, getWorld(), pos);
+            if (actual != state) {
+                getWorld().setBlockState(pos, actual, Block.NOTIFY_LISTENERS);
             }
         }
-
-        self.markDirty();
     }
 
-    private void tryConvertMatterUnit() {
-        ItemStack imagIn = items.get(SLOT_IMAG_INPUT);
-        if (imagIn.isEmpty()) return;
-        if (!(imagIn.getItem() instanceof ItemMatterUnit mu)) return;
-        if (!mu.hasPhaseLiquid(imagIn)) return;
-        if (liquidAmount + PER_UNIT > TANK_SIZE) return;
+    // --- CLIENT EFFECTS
 
-        // Accept one matter unit → add 1000 liquid, output empty unit
-        liquidAmount += PER_UNIT;
-        imagIn.decrement(1);
-        if (imagIn.isEmpty()) items.set(SLOT_IMAG_INPUT, ItemStack.EMPTY);
+    private Object sound;
 
-        // Output an empty matter unit
-        ItemStack out = items.get(SLOT_IMAG_OUTPUT);
-        if (out.isEmpty()) {
-            items.set(SLOT_IMAG_OUTPUT, new ItemStack(ACItems.MATTER_UNIT));
-        } else if (out.getItem() == ACItems.MATTER_UNIT && out.getCount() < out.getMaxCount()) {
-            out.increment(1);
+    private void updateSounds() {
+        boolean play = !isActionBlocked();
+        sound = MachineSounds.update(this, sound, play, "machine.imag_fusor_work", 0.6f);
+    }
+
+    @Override
+    public int[] getAvailableSlots(Direction side) {
+        switch(side) {
+            case DOWN:
+                return slotsBottom;
+            case UP:
+                return slotsTop;
+            default:
+                return slotsOther;
         }
     }
 
-    private boolean canProcess() {
-        if (currentRecipe == null) return false;
-        ItemStack in = items.get(SLOT_INPUT);
-        if (in.isEmpty() || in.getItem() != currentRecipe.consumeType.getItem()) return false;
-        if (liquidAmount < currentRecipe.consumeLiquid) return false;
-        ItemStack out = items.get(SLOT_OUTPUT);
-        if (out.isEmpty()) return true;
-        return out.getItem() == currentRecipe.output.getItem()
-                && out.getCount() + currentRecipe.output.getCount() <= out.getMaxCount();
-    }
-
-    private void finishWork() {
-        liquidAmount -= currentRecipe.consumeLiquid;
-
-        ItemStack in = items.get(SLOT_INPUT);
-        in.decrement(currentRecipe.consumeType.getCount());
-        if (in.isEmpty()) items.set(SLOT_INPUT, ItemStack.EMPTY);
-
-        ItemStack out = items.get(SLOT_OUTPUT);
-        if (out.isEmpty()) items.set(SLOT_OUTPUT, currentRecipe.output.copy());
-        else out.increment(currentRecipe.output.getCount());
-
-        workProgress  = 0;
-        currentRecipe = null;
-        checkCooldown = 0;
-    }
-
-    public boolean isWorking() { return currentRecipe != null; }
-
-    // ---- ExtendedScreenHandlerFactory ----
-
     @Override
-    public BlockPos getScreenOpeningData(ServerPlayerEntity player) { return getPos(); }
-
-    @Override
-    public Text getDisplayName() {
-        return Text.translatable("block." + AcademyCraft.MOD_ID + ".imag_fusor");
+    public boolean canInsert(int slot, ItemStack item, Direction facing) {
+        return this.isValid(slot, item);
     }
 
     @Override
-    public ScreenHandler createMenu(int syncId, PlayerInventory inv, PlayerEntity player) {
-        return new ImagFusorScreenHandler(syncId, inv, this);
-    }
-
-    // ---- Inventory ----
-
-    @Override public int size()  { return items.size(); }
-    @Override public boolean isEmpty() { for (ItemStack s : items) if (!s.isEmpty()) return false; return true; }
-    @Override public ItemStack getStack(int slot)              { return items.get(slot); }
-    @Override public ItemStack removeStack(int slot, int amt)  { markDirty(); return Inventories.splitStack(items, slot, amt); }
-    @Override public ItemStack removeStack(int slot)           { markDirty(); return Inventories.removeStack(items, slot); }
-    @Override public void setStack(int slot, ItemStack stack)  { items.set(slot, stack); if (stack.getCount() > getMaxCountPerStack()) stack.setCount(getMaxCountPerStack()); markDirty(); }
-    @Override public boolean canPlayerUse(PlayerEntity player) { return true; }
-    @Override public void clear()                              { items.clear(); markDirty(); }
-
-    @Override
-    public boolean isValid(int slot, ItemStack stack) {
-        return switch (slot) {
-            case SLOT_INPUT        -> ImagFusorRecipes.INSTANCE.getRecipe(stack) != null;
-            case SLOT_OUTPUT       -> false;
-            case SLOT_IMAG_INPUT   -> stack.getItem() instanceof ItemMatterUnit mu && mu.hasPhaseLiquid(stack);
-            case SLOT_ENERGY_INPUT -> stack.getItem() instanceof ImagEnergyItem;
-            case SLOT_IMAG_OUTPUT  -> false;
-            default                -> false;
-        };
-    }
-
-    // ---- NBT ----
-
-    @Override
-    protected void writeNbt(NbtCompound tag, RegistryWrapper.WrapperLookup reg) {
-        super.writeNbt(tag, reg);
-        Inventories.writeNbt(tag, items, reg);
-        tag.putInt("liquid",       liquidAmount);
-        tag.putDouble("progress",  workProgress);
-        tag.putDouble("energy",    energy);
-        // -1 means no active recipe
-        tag.putInt("recipe", currentRecipe == null ? -1
-                : ImagFusorRecipes.INSTANCE.getAllRecipes().indexOf(currentRecipe));
-    }
-
-    @Override
-    protected void readNbt(NbtCompound tag, RegistryWrapper.WrapperLookup reg) {
-        super.readNbt(tag, reg);
-        Inventories.readNbt(tag, items, reg);
-        liquidAmount = tag.getInt("liquid");
-        workProgress = tag.getDouble("progress");
-        energy       = tag.getDouble("energy");
-        int idx = tag.getInt("recipe");
-        var all = ImagFusorRecipes.INSTANCE.getAllRecipes();
-        currentRecipe = (idx >= 0 && idx < all.size()) ? all.get(idx) : null;
-    }
-
-    @Override
-    public Packet<ClientPlayPacketListener> toUpdatePacket() {
-        return BlockEntityUpdateS2CPacket.create(this);
-    }
-
-    @Override
-    public NbtCompound toInitialChunkDataNbt(RegistryWrapper.WrapperLookup reg) {
-        return createNbt(reg);
+    public boolean canExtract(int slot, ItemStack item, Direction facing) {
+        return facing == Direction.DOWN;
     }
 }

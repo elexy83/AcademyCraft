@@ -1,10 +1,30 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern": ["FIF", "IEI", "FIF"],
+  "category": "misc",
+  "pattern": [
+    " A ",
+    "BCB",
+    "DED"
+  ],
   "key": {
-    "F": {"item": "academy:machine_frame"},
-    "I": {"item": "minecraft:iron_ingot"},
-    "E": {"item": "academy:energy_convert_component"}
+    "A": {
+      "item": "minecraft:shears"
+    },
+    "B": {
+      "item": "academy:calc_chip"
+    },
+    "C": {
+      "item": "academy:machine_frame"
+    },
+    "D": {
+      "item": "academy:constraint_plate"
+    },
+    "E": {
+      "item": "academy:matter_unit"
+    }
   },
-  "result": {"id": "academy:metal_former", "count": 1}
+  "result": {
+    "id": "academy:metal_former",
+    "count": 1
+  }
 }

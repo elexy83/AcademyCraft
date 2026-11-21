@@ -7,22 +7,21 @@ import cn.academy.ability.vanilla.meltdowner.passiveskill.RadiationIntensify;
 import cn.academy.ability.vanilla.meltdowner.skill.*;
 
 /**
- * Meltdowner ability category — controls meltdowner rays, electron bombs, and jet engine.
- * Original: CatMeltdowner.java (Forge 1.12.2)
+ * @author WeAthFolD
  */
 public class CatMeltdowner extends Category {
 
     public static final Skill
-        electronBomb    = ElectronBomb.INSTANCE,
-        radIntensify    = RadiationIntensify.INSTANCE,
-        scatterBomb     = ScatterBomb.INSTANCE,
-        lightShield     = LightShield.INSTANCE,
-        meltdowner      = Meltdowner.INSTANCE,
-        mineRayBasic    = MineRayBasic.INSTANCE,
-        rayBarrage      = RayBarrage.INSTANCE,
-        jetEngine       = JetEngine.INSTANCE,
-        mineRayExpert   = MineRayExpert.INSTANCE,
-        mineRayLuck     = MineRayLuck.INSTANCE,
+        electronBomb = ElectronBomb.Instance,
+        radIntensify = RadiationIntensify.INSTANCE,
+        rayBarrage = RayBarrage.INSTANCE,
+        scatterBomb = ScatterBomb.INSTANCE,
+        lightShield = LightShield.INSTANCE,
+        meltdowner = Meltdowner.INSTANCE,
+        jetEngine = JetEngine.INSTANCE,
+        mineRayBasic = MineRayBasic.INSTANCE,
+        mineRayExpert = MineRayExpert.INSTANCE,
+        mineRayLuck = MineRayLuck.INSTANCE,
         electronMissile = ElectronMissile.INSTANCE;
 
     public CatMeltdowner() {
@@ -42,21 +41,25 @@ public class CatMeltdowner extends Category {
         electronMissile.setPosition(210, 35);
 
         // Lv1
-        addSkill(electronBomb);
-        addSkill(radIntensify);
+        this.addSkill(electronBomb);
+        this.addSkill(radIntensify);
+
         // Lv2
-        addSkill(scatterBomb);
-        addSkill(lightShield);
+        this.addSkill(scatterBomb);
+        this.addSkill(lightShield);
+
         // Lv3
-        addSkill(meltdowner);
-        addSkill(mineRayBasic);
+        this.addSkill(meltdowner);
+        this.addSkill(mineRayBasic);
+
         // Lv4
-        addSkill(rayBarrage);
-        addSkill(jetEngine);
-        addSkill(mineRayExpert);
+        this.addSkill(rayBarrage);
+        this.addSkill(jetEngine);
+        this.addSkill(mineRayExpert);
+
         // Lv5
-        addSkill(mineRayLuck);
-        addSkill(electronMissile);
+        this.addSkill(mineRayLuck);
+        this.addSkill(electronMissile);
 
         VanillaCategories.addGenericSkills(this);
 
@@ -73,4 +76,5 @@ public class CatMeltdowner extends Category {
         mineRayLuck.setParent(mineRayExpert, 1.0f);
         electronMissile.setParent(jetEngine, 0.3f);
     }
+
 }

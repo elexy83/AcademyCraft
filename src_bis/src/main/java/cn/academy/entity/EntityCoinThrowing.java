@@ -1,130 +1,192 @@
 package cn.academy.entity;
 
 import cn.academy.ACItems;
-import net.minecraft.entity.Entity;
+import cn.academy.AcademyCraft;
+import cn.academy.event.ConfigModifyEvent;
+import cn.academy.item.ItemCoin;
+import cn.lambdalib2.event.MinecraftForge;
+import cn.lambdalib2.event.SubscribeEvent;
+import cn.lambdalib2.s11n.network.NetworkS11n;
+import cn.lambdalib2.util.PlayerUtils;
+import cn.lambdalib2.util.RandUtils;
+import cn.lambdalib2.util.entityx.EntityAdvanced;
+import cn.lambdalib2.util.entityx.MotionHandler;
+import cn.lambdalib2.util.entityx.handlers.Rigidbody;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ItemEntity;
-import net.minecraft.entity.MovementType;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 /**
- * Coin thrown upward by the Railgun QTE sequence.
- * Stays at player's X/Z position, arcs upward then falls back; returns coin to inventory.
- *
- * Server+client synced via TrackedData for the player entity ID.
- * Original: EntityCoinThrowing.java (Forge 1.12.2)
+ * An entity representing a coin being thrown.
+ * @author KSkun
  */
-public class EntityCoinThrowing extends Entity {
+public class EntityCoinThrowing extends EntityAdvanced {
 
-    public static boolean PLAY_HEADS_OR_TAILS = false;
+    public static boolean PLAY_HEADS_OR_TAILS;
 
-    private static final TrackedData<Integer> PLAYER_ID =
-            DataTracker.registerData(EntityCoinThrowing.class, TrackedDataHandlerRegistry.INTEGER);
+    static {
+        NetworkS11n.addDirect(EntityCoinThrowing.class, new NetworkS11n.NetS11nAdaptor<EntityCoinThrowing>() {
+            @Override
+            public void write(ByteBuf buf, EntityCoinThrowing obj) {
+                NetworkS11n.serializeWithHint(buf, obj.player, PlayerEntity.class);
+            }
 
-    private static final int  MAX_LIFE  = 120;
-    private static final double INIT_VEL = 0.92;
+            @Override
+            public EntityCoinThrowing read(ByteBuf buf) {
+                return ItemCoin.getPlayerCoin(NetworkS11n.deserializeWithHint(buf, PlayerEntity.class));
+            }
+        });
+    }
 
-    private PlayerEntity thrower;
-    private double maxY;
+    double yOffset = 0.6;
 
-    public EntityCoinThrowing(EntityType<?> type, World world) {
+    private class KeepPosition extends MotionHandler<EntityCoinThrowing> {
+
+        public KeepPosition() {}
+
+        @Override
+        public void onUpdate() {
+            if (EntityCoinThrowing.this.player != null) {
+                setPos(player.getX(), getY(), player.getZ());
+                if ((getY() < player.getY() && getVelocity().y < 0) || age > MAXLIFE) {
+                    finishThrowing();
+                }
+            }
+            maxHt = Math.max(maxHt, getY());
+        }
+
+        @Override
+        public String getID() {
+            return "kip";
+        }
+
+        @Override
+        public void onStart() {}
+    }
+
+    private static final int MAXLIFE = 120;
+    private static final double INITVEL = 0.92;
+
+    private float initHt;
+    private double maxHt;
+    public PlayerEntity player;
+    public ItemStack stack;
+    public Vec3d axis;
+    public boolean isSync = false;
+
+    /** readFromNBT of 1.12 killed the coin and dropped it as an item: done on its first tick (see {@link #readNbt}). */
+    private boolean loadedFromNbt;
+
+    public EntityCoinThrowing(EntityType<? extends EntityCoinThrowing> type, World world) {
         super(type, world);
-        ignoreCameraFrustum = true;
+        isSync = true;
+        setup();
     }
 
-    public EntityCoinThrowing(EntityType<?> type, PlayerEntity player) {
-        this(type, player.getWorld());
-        this.thrower = player;
-        this.maxY    = player.getY();
-        setPosition(player.getPos());
-        setVelocity(0, player.getVelocity().y + INIT_VEL, 0);
-    }
-
-    @Override
-    protected void initDataTracker(DataTracker.Builder builder) {
-        builder.add(PLAYER_ID, -1);
+    public EntityCoinThrowing(PlayerEntity player, ItemStack is) {
+        super(ACEntities.COIN_THROWING, player.getWorld());
+        this.stack = is;
+        this.player = player;
+        this.initHt = (float) player.getY();
+        setPosition(player.getX(), player.getY(), player.getZ());
+        setVelocity(0, player.getVelocity().y, 0);
+        setup();
+        this.ignoreCameraFrustum = true;
     }
 
     @Override
     public void tick() {
+        if (loadedFromNbt) {
+            discard();
+            getWorld().spawnEntity(new ItemEntity(getWorld(), getX(), getY(), getZ(), new ItemStack(ACItems.coin)));
+            return;
+        }
+        if (getWorld().isClient && isSync)
+            discard();
         super.tick();
+    }
 
-        if (!getWorld().isClient) {
-            if (thrower != null && dataTracker.get(PLAYER_ID) == -1)
-                dataTracker.set(PLAYER_ID, thrower.getId());
-        } else {
-            if (thrower == null) {
-                int pid = dataTracker.get(PLAYER_ID);
-                if (pid != -1) {
-                    Entity e = getWorld().getEntityById(pid);
-                    if (e instanceof PlayerEntity p) thrower = p;
-                }
+    private void setup() {
+        Rigidbody rb = new Rigidbody();
+        rb.gravity = 0.06;
+        this.addMotionHandler(rb);
+        this.addMotionHandler(new KeepPosition());
+        setVelocity(getVelocity().add(0, INITVEL, 0));
+        axis = new Vec3d(.1 + random.nextDouble(), random.nextDouble(), random.nextDouble());
+        // setSize(0.2, 0.2): dimensions of the entity type
+    }
+
+    void finishThrowing() {
+        // Back into the player's inventory
+        if (!getWorld().isClient && !player.getAbilities().creativeMode) {
+            ItemStack equipped = player.getMainHandStack();
+            if (equipped.isEmpty()) {
+                player.equipStack(EquipmentSlot.MAINHAND, new ItemStack(ACItems.coin));
+            } else if (equipped.getItem() == ACItems.coin && equipped.getCount() < equipped.getMaxCount()) {
+                equipped.setCount(equipped.getCount() + 1);
+                player.getInventory().markDirty();
+            } else if (PlayerUtils.mergeStackable(player.getInventory(), new ItemStack(ACItems.coin)) == 0) {
+                ;
+            } else {
+                getWorld().spawnEntity(new ItemEntity(getWorld(), player.getX(), player.getY()
+                    + yOffset, player.getZ(), new ItemStack(ACItems.coin)));
             }
         }
-
-        if (thrower == null || age > MAX_LIFE) { finishThrowing(); return; }
-
-        // Keep X/Z above player; apply gravity
-        Vec3d vel = getVelocity();
-        double newVY = vel.y - 0.06;
-        setVelocity(0, newVY, 0);
-        setPosition(thrower.getX(), getY() + newVY, thrower.getZ());
-
-        if (getY() > maxY) maxY = getY();
-
-        // When falling back below spawn height, finish
-        if (newVY < 0 && getY() <= thrower.getY()) {
-            finishThrowing();
-        }
-    }
-
-    private void finishThrowing() {
-        if (!getWorld().isClient && thrower != null && !thrower.getAbilities().creativeMode) {
-            returnCoin();
+        if (getWorld().isClient && PLAY_HEADS_OR_TAILS) {
+            player.sendMessage(Text.translatable("ac.headsOrTails." + RandUtils.nextInt(2)));
         }
         discard();
     }
 
-    private void returnCoin() {
-        ItemStack held = thrower.getMainHandStack();
-        if (held.isEmpty()) {
-            thrower.setStackInHand(net.minecraft.util.Hand.MAIN_HAND, new ItemStack(ACItems.COIN));
-        } else if (held.isOf(ACItems.COIN) && held.getCount() < held.getMaxCount()) {
-            held.increment(1);
-        } else if (!thrower.getInventory().insertStack(new ItemStack(ACItems.COIN))) {
-            getWorld().spawnEntity(new ItemEntity(
-                    getWorld(), thrower.getX(), thrower.getY() + 0.6, thrower.getZ(),
-                    new ItemStack(ACItems.COIN)));
-        }
-    }
-
-    /** Progress 0..1 for coin rotation animation. */
     public double getProgress() {
-        if (thrower == null) return 0;
-        double vy = getVelocity().y;
-        if (vy > 0) {
-            return (INIT_VEL - vy) / INIT_VEL * 0.5;
+        double motionY = getVelocity().y;
+        if (motionY > 0) { //Throwing up
+            return (INITVEL - motionY) / INITVEL * 0.5;
         } else {
-            double range = maxY - thrower.getY();
-            return range == 0 ? 1.0 : Math.min(1.0, 0.5 + ((maxY - getY()) / range) * 0.5);
+            return Math.min(1.0, 0.5 + ((maxHt - getY()) / (maxHt - initHt)) * 0.5);
         }
     }
 
+    /**
+     * readFromNBT of 1.12: a saved coin turns back into a coin item. The removal is delayed to the first tick, as 1.21
+     * doesn't expect an entity to be removed (or other entities to be spawned) while it's being loaded.
+     */
     @Override
-    protected void readCustomDataFromNbt(NbtCompound tag) {
-        discard();
-        // Drop a coin item so the player doesn't lose it on log-in
-        getWorld().spawnEntity(new ItemEntity(
-                getWorld(), getX(), getY(), getZ(), new ItemStack(ACItems.COIN)));
+    public void readNbt(NbtCompound tag) {
+        super.readNbt(tag);
+        loadedFromNbt = true;
     }
 
     @Override
-    protected void writeCustomDataToNbt(NbtCompound tag) {}
+    protected void readCustomDataFromNbt(NbtCompound p_70037_1_) {
+    }
+
+    @Override
+    protected void writeCustomDataToNbt(NbtCompound p_70014_1_) {
+    }
+
+    public enum EventListener {
+        instance;
+
+        /** FMLInitializationEvent callback of the original. */
+        public static void init() {
+            PLAY_HEADS_OR_TAILS = AcademyCraft.config.getBoolean("headsOrTails",
+                "generic", false, "Show heads or tails after throwing a coin.");
+            MinecraftForge.EVENT_BUS.register(instance);
+        }
+
+        @SubscribeEvent
+        public void onConfigModified(ConfigModifyEvent e) {
+            PLAY_HEADS_OR_TAILS = AcademyCraft.config.getBoolean("headsOrTails",
+                "generic", false, "Show heads or tails after throwing a coin.");
+        }
+    }
+
 }

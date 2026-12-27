@@ -1,0 +1,55 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 9,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:diamond"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:resonance_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:piston"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:suit_actuator"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:water_cutter",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:hsps15"
+  ]
+}

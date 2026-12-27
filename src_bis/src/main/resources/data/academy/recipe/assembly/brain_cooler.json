@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 3,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:blue_ice"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:energy_convert_component"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:brain_cooler",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:rogue_esper",
+    "academy:kuroyoru_umidori"
+  ]
+}

@@ -1,8 +1,11 @@
 package cn.academy.ability.vanilla.mentalout;
 
 import cn.academy.ACItems;
+import cn.academy.cyborg.CyborgData;
+import cn.academy.cyborg.CyborgPart;
 import cn.academy.ability.AbilityPipelineAccess;
 import cn.academy.ability.vanilla.mentalout.ai.IMindControlled;
+import cn.academy.ability.vanilla.mentalout.ai.MindControl;
 import cn.academy.ability.vanilla.mentalout.ai.MindState;
 import cn.lambdalib2.util.RayTraceResult;
 import cn.lambdalib2.util.Raytrace;
@@ -56,8 +59,16 @@ public final class MentalOutHelper {
 
     // ---- Remote control
 
-    /** Mental Out skills can only be cast with the remote control in the main hand or the off hand. */
+    /**
+     * Mental Out skills can only be cast with the remote control in the main hand or the off hand, or with a Quick Iris
+     * (a cyborg part, CYBORG.md: the hologram of a remote in front of the eye), which strains the eyes.
+     */
     public static boolean holdsRemote(PlayerEntity player) {
+        return remoteInHand(player) || CyborgData.works(player, CyborgPart.QUICK_IRIS);
+    }
+
+    /** The remote control itself is in a hand. */
+    public static boolean remoteInHand(PlayerEntity player) {
         return player.getMainHandStack().isOf(ACItems.remote_control) || player.getOffHandStack().isOf(ACItems.remote_control);
     }
 
@@ -77,13 +88,21 @@ public final class MentalOutHelper {
 
     // ---- Entity classification
 
+    /** The entities without a mind to affect: the robots (security and cleaning robots, Great Danes, the Mantis). */
+    public static final net.minecraft.registry.tag.TagKey<net.minecraft.entity.EntityType<?>> IMMUNE =
+            net.minecraft.registry.tag.TagKey.of(net.minecraft.registry.RegistryKeys.ENTITY_TYPE,
+                    cn.academy.AcademyCraft.id("mental_out_immune"));
+
     /**
-     * Bosses resist every Mental Out skill (they can't be controlled, scrambled, rallied or frozen): the Ender Dragon,
-     * the Wither, the Warden, the Elder Guardian, and the bosses of other mods (conventional tag c:bosses).
+     * Bosses and robots resist every Mental Out skill (they can't be controlled, scrambled, rallied or frozen): the
+     * Ender Dragon, the Wither, the Warden, the Elder Guardian, the bosses of other mods (conventional tag c:bosses),
+     * and the robots, which have no mind to affect (tag academy:mental_out_immune). The HsPS-15 powered suits are
+     * piloted: they are not immune.
      */
-    public static boolean isBoss(Entity e) {
+    public static boolean isImmune(Entity e) {
         return e instanceof EnderDragonEntity || e instanceof WitherEntity || e instanceof WardenEntity ||
-                e instanceof ElderGuardianEntity || e.getType().isIn(ConventionalEntityTypeTags.BOSSES);
+                e instanceof ElderGuardianEntity || e.getType().isIn(ConventionalEntityTypeTags.BOSSES) ||
+                e.getType().isIn(IMMUNE);
     }
 
     /** Whether the mob is able to attack something (melee damage, ranged attacks, or a monster/neutral mob). */
@@ -116,6 +135,23 @@ public final class MentalOutHelper {
         return e instanceof IMindControlled mc ? mc.ac$getMindState() : null;
     }
 
+    /** The player controlling the entity (Mind Leash / Queen's Guard), or null. */
+    @Nullable
+    /**
+     * Whether Mental Out turned them against each other: one is made to attack the other (Mind Scramble, Common
+     * Enemy), or one has a scrambled mind. Their usual side (a squad of suits, a pack of Great Danes, Baba's robots)
+     * doesn't hold then: they hurt each other.
+     */
+    public static boolean turnedAgainst(Entity a, Entity b) {
+        return a != null && b != null && (MindControl.forcedTarget(a) == b || MindControl.forcedTarget(b) == a ||
+                MindControl.isScrambled(a) || MindControl.isScrambled(b));
+    }
+
+    public static UUID controller(Entity e) {
+        MindState s = state(e);
+        return s != null && s.getMode() != MindState.MODE_NONE ? s.getOwner() : null;
+    }
+
     /** Whether the entity is controlled (Mind Leash / Queen's Guard) by the given player. */
     public static boolean isControlledBy(Entity e, UUID owner) {
         MindState s = state(e);
@@ -128,6 +164,53 @@ public final class MentalOutHelper {
             return true;
         }
         return e instanceof TameableEntity t && t.isTamed() && player.getUuid().equals(t.getOwnerUuid());
+    }
+
+    // ---- The Electromaster's electromagnetic barrier (like Misaka Mikoto against Shokuhou Misaki)
+
+    public enum Barrier { NONE, BLOCKED, BLOCKED_HURT }
+
+    /**
+     * Whether an Electromaster's electromagnetic barrier stops a Mental Out skill aimed at her: a caster of a lower
+     * level is blocked, one of the same level is blocked but the attack still hurts her a little, a higher one gets
+     * through.
+     */
+    public static Barrier electromasterBarrier(PlayerEntity caster, LivingEntity target) {
+        if (!(target instanceof PlayerEntity p)) {
+            return Barrier.NONE;
+        }
+        cn.academy.datapart.AbilityData t = cn.academy.datapart.AbilityData.get(p);
+        if (!t.hasCategory() || t.getCategory() != cn.academy.ability.vanilla.VanillaCategories.electromaster) {
+            return Barrier.NONE;
+        }
+        int mo = cn.academy.datapart.AbilityData.get(caster).getLevel(), em = t.getLevel();
+        return mo > em ? Barrier.NONE : mo == em ? Barrier.BLOCKED_HURT : Barrier.BLOCKED;
+    }
+
+    /**
+     * Applies the barrier of an Electromaster target: the caster is told, the target too (sparks around her); at the
+     * same level she takes a little damage. Returns whether the skill was stopped.
+     */
+    public static boolean blockedByBarrier(PlayerEntity caster, LivingEntity target) {
+        Barrier b = electromasterBarrier(caster, target);
+        if (b == Barrier.NONE) {
+            return false;
+        }
+        PlayerEntity p = (PlayerEntity) target;
+        if (b == Barrier.BLOCKED_HURT) {
+            p.damage(caster.getDamageSources().indirectMagic(caster, caster), 3);
+            fail(caster, "electro_barrier.hurt", p.getDisplayName());
+        } else {
+            fail(caster, "electro_barrier.blocked", p.getDisplayName());
+        }
+        p.sendMessage(Text.translatable(LANG + "electro_barrier.target", caster.getDisplayName()).formatted(Formatting.AQUA),
+                true);
+        if (p.getWorld() instanceof net.minecraft.server.world.ServerWorld w) {
+            w.spawnParticles(net.minecraft.particle.ParticleTypes.ELECTRIC_SPARK, p.getX(), p.getY() + 1.1, p.getZ(), 24, 0.45,
+                    0.6, 0.45, 0.1);
+        }
+        play(p, net.minecraft.sound.SoundEvents.BLOCK_BEACON_DEACTIVATE, 0.8f, 1.8f);
+        return true;
     }
 
     // ---- Exterior, the brain vat

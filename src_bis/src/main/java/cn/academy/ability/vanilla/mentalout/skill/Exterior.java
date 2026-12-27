@@ -72,7 +72,7 @@ public class Exterior extends Skill {
 
             MentalOutHelper.beep(player, 0.5f);
             MentalOutHelper.play(player, MOSounds.EXTERIOR, 2.0f, 1.0f);
-            MOEffects.field(player, (float) radius, MOEffects.GOLD);
+            MOEffects.exterior(player, (float) radius); // the negative behind its wave front
             MentalOutHelper.info(player, "exterior.done", count);
             return true;
         }

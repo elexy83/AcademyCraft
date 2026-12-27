@@ -69,6 +69,7 @@ public class VecDeviationContext extends Context<VecDeviation> {
 
         List<Entity> entities = WorldUtils.getEntities(player, range, t -> true);
         entities.removeAll(visited);
+        IVecReflectable.skipHeld(entities); // port addition
 
         for (Entity entity : entities) {
             if (EntityAffection.isMarked(entity)) {
@@ -99,6 +100,9 @@ public class VecDeviationContext extends Context<VecDeviation> {
                     }
 
                     entity.setVelocity(0, 0, 0);
+                    if (entity instanceof IVecReflectable r) { // port addition: a homing one stops homing in
+                        r.onVecStopped(player);
+                    }
 
                     ctx.addSkillExp(0.001f * difficulty);
 

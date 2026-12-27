@@ -1,0 +1,57 @@
+{
+  "type": "academy:assembly",
+  "category": "machines",
+  "order": 1,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:brain_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:glass"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:machine_frame"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:matter_unit"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:exterior_vat",
+    "count": 1
+  },
+  "energy": 15000,
+  "time": 240,
+  "plan": [
+    "academy:kuroyoru_umidori",
+    "academy:baba_yoshio"
+  ]
+}

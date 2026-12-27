@@ -11,7 +11,10 @@
     "BrainMixin",
     "VillagerEntityMixin",
     "FoxEntityInvoker",
-    "OcelotEntityInvoker"
+    "OcelotEntityInvoker",
+    "CyborgHeartMixin",
+    "CyborgHandMixin",
+    "CyborgMiningMixin"
   ],
   "injectors": {
     "defaultRequire": 1

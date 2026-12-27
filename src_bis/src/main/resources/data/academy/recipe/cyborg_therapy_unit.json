@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "PAP",
+    "IRE",
+    "FFF"
+  ],
+  "key": {
+    "A": {
+      "item": "academy:cyborg_arm_fragment"
+    },
+    "E": {
+      "item": "academy:energy_convert_component"
+    },
+    "F": {
+      "item": "academy:machine_frame"
+    },
+    "I": {
+      "item": "academy:info_component"
+    },
+    "P": {
+      "item": "academy:constraint_plate"
+    },
+    "R": {
+      "item": "academy:resonance_component"
+    }
+  },
+  "result": {
+    "id": "academy:cyborg_therapy_unit",
+    "count": 1
+  }
+}

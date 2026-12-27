@@ -7,7 +7,12 @@ import cn.academy.ability.context.DelegateState;
 import cn.academy.ability.context.KeyDelegate;
 import cn.academy.client.render.misc.RailgunHandEffect;
 import cn.academy.client.sound.ACSounds;
+import cn.academy.cyborg.CyborgData;
+import cn.academy.cyborg.CyborgPart;
+import cn.academy.cyborg.CyborgSlot;
+import cn.academy.datapart.AbilityData;
 import cn.academy.datapart.CPData;
+import cn.academy.datapart.CooldownData;
 import cn.academy.datapart.PresetData;
 import cn.academy.entity.EntityCoinThrowing;
 import cn.academy.entity.EntityRailgunFX;
@@ -186,6 +191,24 @@ public class Railgun extends Skill {
         }
     }
 
+    /**
+     * Port addition (cyborg parts, CYBORG.md): whether the skill can fire from a railgun arm, which needs no coin tossed:
+     * learned, the ability on, rested, enough CP.
+     */
+    public boolean canFireFromArm(PlayerEntity player) {
+        CPData cpData = CPData.get(player);
+        AbilityData aData = AbilityData.get(player);
+        return aData.isSkillLearned(this) && cpData.canUseAbility() && !CooldownData.of(player).isInCooldown(this) &&
+                cpData.canPerform(lerpf(200, 450, aData.getSkillExp(this)) * getCPConsumeSpeed());
+    }
+
+    /** Port addition: fires from a railgun arm (server), returns how long it rests. */
+    public int fireFromArm(PlayerEntity player) {
+        int rest = (int) lerpf(300, 160, AbilityData.get(player).getSkillExp(this));
+        performServer(player);
+        return rest;
+    }
+
     @Listener(channel=MSG_COIN_PERFORM, side={Side.SERVER})
     private void consumeCoinAtServer(PlayerEntity player, EntityCoinThrowing coin) {
         coin.discard();
@@ -228,6 +251,8 @@ public class Railgun extends Skill {
                 if(INSTANCE.isAccepted(getPlayer().getMainHandStack())) {
                     INSTANCE.spawnClientEffect(getPlayer());
                     chargeTicks = 20;
+                } else if (CyborgData.works(getPlayer(), CyborgPart.RAILGUN_ARM)) {
+                    CyborgData.get(getPlayer()).use(CyborgSlot.RIGHT_ARM); // port addition: no coin to toss
                 }
             } else {
                 if(coin.getProgress() > 0.7) {

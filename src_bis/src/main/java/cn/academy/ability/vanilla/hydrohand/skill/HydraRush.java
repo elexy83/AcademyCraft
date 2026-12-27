@@ -4,6 +4,7 @@ import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.vanilla.hydrohand.HydroEffects;
 import cn.academy.ability.vanilla.hydrohand.HydroHelper;
+import cn.academy.ability.vanilla.hydrohand.HydroMotion;
 import cn.academy.ability.vanilla.hydrohand.HydroSounds;
 import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
 import cn.lambdalib2.util.Side;
@@ -54,14 +55,19 @@ public class HydraRush extends Skill {
             if (!consume(lerp(10, 6) * n, lerp(45, 30) * n)) {
                 return false;
             }
-            out = flightTicks(player, aimed);
-            data().reserveFor(n, out * 2 + INTERVAL * n + 2);
+            // one blow of each kind (A, B, C, D in a random order, then random ones): each current strikes its own way
+            StringBuilder kinds = new StringBuilder();
+            java.util.List<Character> four = new java.util.ArrayList<>(java.util.List.of('A', 'B', 'C', 'D'));
+            java.util.Collections.shuffle(four, new java.util.Random(player.getRandom().nextLong()));
+            for (int i = 0; i < n; ++i) {
+                kinds.append(i < 4 ? four.get(i) : HydroMotion.KINDS.charAt(player.getRandom().nextInt(4)));
+            }
+            out = HydroMotion.rushFirstTicks(Math.hypot(aimed.getX() - player.getX(), aimed.getZ() - player.getZ()));
+            data().reserveAway(n, out + INTERVAL * (n - 1) + 24);
             target = aimed;
             serpents = n;
             damage = lerp(4, 8);
-            for (int i = 0; i < n; ++i) {
-                HydroEffects.strike(player, aimed, out, i * INTERVAL);
-            }
+            HydroEffects.rush(player, aimed, kinds.toString(), out, INTERVAL);
             HydroHelper.play(player, HydroSounds.SWISH, 0.9f, 1.1f);
             ctx.setCooldown((int) lerp(60, 30));
             return true;
@@ -79,7 +85,6 @@ public class HydraRush extends Skill {
                         target.squaredDistanceTo(player) < 24 * 24) {
                     HydroHelper.attackRapid(ctx, target, damage);
                     HydroHelper.knockback(target, player.getX(), player.getZ(), 0.15, 0.08);
-                    HydroEffects.splash(target, target.getPos().add(0, target.getHeight() * 0.6, 0), 0.7f);
                     HydroHelper.play(target, HydroSounds.SPLASH, 0.5f, 1.1f + 0.08f * next);
                     ctx.addSkillExp(0.003f);
                 }

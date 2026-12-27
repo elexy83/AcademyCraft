@@ -1,105 +1,120 @@
 package cn.academy.ability.vanilla.hydrohand.client;
 
+import cn.academy.ability.vanilla.hydrohand.HydroMotion.V3;
 import cn.academy.ability.vanilla.hydrohand.entity.EntityTyphoon;
 import cn.lambdalib2.render.legacy.GL11;
 import cn.lambdalib2.render.mc.LegacyEntityRender;
-import cn.lambdalib2.util.RenderUtils;
 import net.minecraft.client.render.entity.EntityRendererFactory;
-import net.minecraft.util.math.Vec3d;
-import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static cn.academy.ability.vanilla.hydrohand.HydroMotion.*;
 
 /**
- * Draws the typhoon of Typhoon (client only): a funnel of water layers turning at different speeds, spiral bands of
- * water rising around it, and foam and spray at its base. It grows at the start and fades at the end.
+ * Draws a Typhoon (8A, animatic2.py spout()): a waterspout of nine bands of the chosen water climbing from the ground
+ * and turning, their flow running upwards, a ring of foam at its foot, spray thrown off its foot and its top. The
+ * sheet's spout (7.5 high) is scaled by the typhoon's radius (3 there). It starts when the currents get there and
+ * thins away in its last 1.5 s.
  */
 public class TyphoonRender extends LegacyEntityRender<EntityTyphoon> {
+
+    static final double W8 = 2.6, H8 = 7.5, SPRAY = 0.03;
 
     public TyphoonRender(EntityRendererFactory.Context ctx) {
         super(ctx);
     }
 
-    /** Radius of the funnel at height y (narrow at the bottom). */
-    private static double funnel(double y, double h, double r) {
-        return r * (0.28 + 0.72 * Math.pow(Math.max(0, y / h), 0.8));
-    }
-
     @Override
     public void doRender(EntityTyphoon e, double x, double y, double z, float yaw, float partialTicks) {
-        double ticks = e.age + partialTicks, time = ticks / 20.0;
-        float scale = (float) Math.min(1, Math.min(ticks / 20.0, (EntityTyphoon.DURATION - ticks) / 20.0));
-        if (scale <= 0) {
+        double t = (e.age + partialTicks - e.delay()) / 20.0, end = EntityTyphoon.DURATION / 20.0;
+        if (t < 0 || t > end) {
             return;
         }
-        double r = e.radius() * scale, h = e.height() * scale;
-        WaterDraw.begin();
+        double sc = e.radius() / 3.0, fade = 1 - ease((t - (end - 1.5)) / 1.5);
         GL11.glPushMatrix();
         GL11.glTranslated(x, y, z);
-        Vector3f cam = WaterDraw.camera();
-
-        // Layers of the funnel, turning at different speeds
-        RenderUtils.loadTexture(WaterDraw.WATER);
-        for (int layer = 0; layer < 3; ++layer) {
-            double grow = 0.82 + 0.12 * layer, spin = (2.2 - layer * 0.6) * time;
-            funnelLayer(r * grow, h, spin, cam, 0.26f - 0.05f * layer);
-        }
-        // Rising spiral bands
-        for (int i = 0; i < 5; ++i) {
-            int k = 28;
-            Vec3d[] pts = new Vec3d[k + 1];
-            double[] radii = new double[k + 1];
-            double phase = i * Math.PI * 2 / 5 + time * 3.2;
-            for (int j = 0; j <= k; ++j) {
-                double s = 1 - j / (double) k, yy = s * h;
-                double a = phase + s * 7;
-                double rr = funnel(yy, h, r) * 1.03;
-                pts[j] = new Vec3d(Math.cos(a) * rr, yy, Math.sin(a) * rr);
-                radii[j] = (0.07 + 0.12 * s) * (0.6 + 0.4 * scale);
-            }
-            WaterDraw.tube(pts, radii, cam, 0.55f, -time * 2);
-        }
-        // Foam and spray at the base
-        WaterDraw.ring(new Vec3d(0, 0.08, 0), r * 0.9, 0.55f, time * 220);
-        WaterDraw.ring(new Vec3d(0, 0.12, 0), r * 0.6, 0.45f, -time * 300);
-        for (int i = 0; i < 16; ++i) {
-            double f = (time * 0.9 + WaterDraw.hash(i)) % 1.0;
-            double a = WaterDraw.hash(i + 30) * Math.PI * 2 + time * 3;
-            double rr = r * (0.3 + 0.9 * f);
-            Vec3d p = new Vec3d(Math.cos(a) * rr, 0.2 + 1.6 * f - 1.8 * f * f, Math.sin(a) * rr);
-            WaterDraw.droplet(cam, p, 0.22, 0.7f * (float) (1 - f));
-        }
+        Water.Sink s = new Water.Sink(e.getLerpedPos(partialTicks), currentLight);
+        V3 c = Currents.sheet(e.getLerpedPos(partialTicks));
+        spout(s, c, t, sc, fade);
+        foamFoot(s, c, t, sc, fade);
+        spray(s, c, t, sc, end);
+        s.flush(currentVertexConsumers, GL11.getMatrices().peek().getPositionMatrix());
         GL11.glPopMatrix();
-        WaterDraw.end();
     }
 
-    /** A surface of revolution following the funnel, its texture turning with spin. */
-    private static void funnelLayer(double r, double h, double spin, Vector3f cam, float alpha) {
-        int seg = 24, rows = 10;
-        GL11.glBegin(GL11.GL_QUADS);
-        for (int i = 0; i < rows; ++i) {
-            double y0 = h * i / rows, y1 = h * (i + 1) / rows;
-            double r0 = funnel(y0, h, r), r1 = funnel(y1, h, r);
-            for (int j = 0; j < seg; ++j) {
-                double a0 = Math.PI * 2 * j / seg, a1 = Math.PI * 2 * (j + 1) / seg;
-                layerVertex(cam, r0, y0, a0, spin, alpha, j / (double) seg, i / (double) rows);
-                layerVertex(cam, r0, y0, a1, spin, alpha, (j + 1) / (double) seg, i / (double) rows);
-                layerVertex(cam, r1, y1, a1, spin, alpha, (j + 1) / (double) seg, (i + 1) / (double) rows);
-                layerVertex(cam, r1, y1, a0, spin, alpha, j / (double) seg, (i + 1) / (double) rows);
+    private static void spout(Water.Sink s, V3 c, double t, double sc, double fade) {
+        double H = H8 * sc, g = ease(t / 0.5) * fade, h = H * ease(t / 1.1);
+        if (h < 0.15 * sc || g < 0.02) {
+            return;
+        }
+        double phase = W8 * t;
+        Random rnd = new Random(1);
+        for (int k = 0; k < 9; ++k) {
+            double ph = TAU * k / 9 + (rnd.nextDouble() * 0.4 - 0.2);
+            double lo = (0.1 + 0.8 * rnd.nextDouble()) * sc, hi = H - 1.2 * rnd.nextDouble() * sc, top = Math.min(hi, h);
+            if (top < lo + 0.15 * sc) {
+                continue;
+            }
+            int n = 72;
+            List<V3> pts = new ArrayList<>(n + 1);
+            for (int i = 0; i <= n; ++i) {
+                double zz = lo + (top - lo) * i / n, a = ph + TAU * 1.3 * (zz - lo) / (hi - lo) + phase;
+                double r = (0.8 + 2.2 * Math.pow(zz / H, 1.4)) * sc;
+                pts.add(c.add(r * Math.cos(a), r * Math.sin(a), zz));
+            }
+            boolean climbing = top < hi;
+            double l0 = lo, t0 = top;
+            s.tube(pts, u -> {
+                double zz = l0 + (t0 - l0) * u;
+                double w = (0.25 + 0.30 * zz / H) * (smooth(0.0, 0.08, u) * 0.8 + 0.2) * sc;
+                return g * w * (1 - (climbing ? 0.6 : 0.5) * smooth(0.88, 1.0, u));
+            }, Water.L_ROPE, 14, 0.18, 0.05, k, true, 0.3, -1.2 * t, Water.UP, Water.WHITE, 1);
+        }
+    }
+
+    private static void foamFoot(Water.Sink s, V3 c, double t, double sc, double fade) {
+        double g = ease(t / 0.6) * fade;
+        if (g < 0.05) {
+            return;
+        }
+        Random rnd = new Random(2);
+        for (int k = 0; k < 90; ++k) {
+            double a = TAU * (k + rnd.nextDouble() * 0.8 - 0.4) / 90 + W8 * 0.8 * t;
+            double r = (0.7 + 0.8 * rnd.nextDouble()) * sc, zz = 0.35 * rnd.nextDouble() * sc;
+            double size = (0.06 + 0.07 * rnd.nextDouble()) * (0.8 + 0.2 * Math.sin(6 * t + 2 * k)) * sc;
+            s.ball(c.add(r * Math.cos(a), r * Math.sin(a), zz + 0.04 * sc * Math.sin(5 * t + k)), size * g);
+        }
+    }
+
+    /** Spray thrown off its foot (from 0.2 s) and its top (from 1.1 s), every 0.03 s, falling. */
+    private static void spray(Water.Sink s, V3 c, double t, double sc, double end) {
+        List<double[]> base = new ArrayList<>(), top = new ArrayList<>();
+        double vs = Math.sqrt(sc), H = H8 * sc;
+        int i0 = (int) Math.max(0, Math.floor((t - 1.0 - 0.2) / SPRAY)), i1 = (int) Math.floor((t - 0.2) / SPRAY);
+        for (int i = i0; i <= i1; ++i) {
+            double te = 0.2 + SPRAY * i;
+            if (te > end - 1.5) {
+                break;
+            }
+            Random rnd = new Random(i * 7919L + 13);
+            double a = rnd.nextDouble() * TAU;
+            V3 radial = v(Math.cos(a), Math.sin(a), 0), tang = v(-Math.sin(a), Math.cos(a), 0);
+            V3 p = c.add(radial, 1.2 * sc).add(0, 0, 0.3 * sc);
+            V3 vel = radial.mul(2 + 2 * rnd.nextDouble()).add(tang, 2 + 2 * rnd.nextDouble()).add(0, 0, 1 + 2 * rnd.nextDouble()).mul(vs);
+            base.add(new double[] { te, p.x, p.y, p.z, vel.x, vel.y, vel.z, (0.03 + 0.03 * rnd.nextDouble()) * sc });
+            if (te > 1.1) {
+                a = rnd.nextDouble() * TAU;
+                radial = v(Math.cos(a), Math.sin(a), 0);
+                tang = v(-Math.sin(a), Math.cos(a), 0);
+                p = c.add(radial, 2.9 * sc).add(0, 0, H - 0.3 * sc);
+                vel = radial.mul(1.5 + 1.5 * rnd.nextDouble()).add(tang, 3).add(0, 0, -0.5 + 1.5 * rnd.nextDouble()).mul(vs);
+                top.add(new double[] { te, p.x, p.y, p.z, vel.x, vel.y, vel.z, (0.04 + 0.03 * rnd.nextDouble()) * sc });
             }
         }
-        GL11.glEnd();
-    }
-
-    private static void layerVertex(Vector3f cam, double r, double y, double a, double spin, float alpha, double u, double v) {
-        double c = Math.cos(a), s = Math.sin(a);
-        double px = c * r, pz = s * r;
-        double vx = cam.x - px, vy = cam.y - y, vz = cam.z - pz;
-        double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        double rim = 1 - (len < 1e-6 ? 1 : Math.abs((vx * c + vz * s) / len));
-        float light = (float) (0.6 + 0.6 * rim);
-        GL11.glColor4f(Math.min(1, WaterDraw.R * light), Math.min(1, WaterDraw.G * light), Math.min(1, WaterDraw.B * light),
-                alpha * (float) (0.4 + 0.6 * rim));
-        GL11.glTexCoord2d(u * 3 + spin * 0.5, v * 2 - spin * 0.3);
-        GL11.glVertex3d(px, y, pz);
+        s.particles(base, t, 0.8, c.z);
+        s.particles(top, t, 1.0, c.z);
     }
 
 }

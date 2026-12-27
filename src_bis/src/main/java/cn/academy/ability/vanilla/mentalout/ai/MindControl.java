@@ -6,6 +6,7 @@ import cn.academy.ability.vanilla.mentalout.MentalOutHelper;
 import cn.academy.mixin.MobEntityAccessor;
 import cn.lambdalib2.util.ForgeEntityData;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
@@ -52,8 +53,13 @@ public final class MindControl {
     /** Mobs with a temporary effect (freeze, forced target, forget window), ticked every server tick. */
     private static final Set<MobEntity> active = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    /** The freeze halo (client effect) lasts this long and is sent again before it ends, during the whole freeze. */
-    private static final int HALO_SEGMENT = 100;
+    /** Exterior: the mobs that its wave front hasn't reached yet (frozen as it passes them). */
+    private static final List<PendingFreeze> pendingFreezes = new ArrayList<>();
+
+    private record PendingFreeze(WeakReference<MobEntity> mob, long at, int duration) {}
+
+    /** The players frozen by Mental Crash (slowed down to the extreme): { until, next star back } (world times). */
+    private static final Map<PlayerEntity, long[]> frozenPlayers = new WeakHashMap<>();
 
     /** The last entity each player damaged (any damage source: melee, projectiles, skills), for the guards. */
     private static final Map<UUID, HitRecord> lastHits = new HashMap<>();
@@ -67,8 +73,24 @@ public final class MindControl {
 
     public record HitRecord(WeakReference<LivingEntity> target, long time, int serial) {}
 
+    /** Guards found missing from their loaded chunk, and how many checks in a row (dropped at the third). */
+    private static final Map<UUID, Integer> missingGuards = new HashMap<>();
+
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(server -> tick());
+        // the guard lists are kept up to date: every second, and at once for a guard removed without dying
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (server.getTicks() % 20 == 0) {
+                for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                    refreshGuards(p);
+                }
+            }
+        });
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity.getRemovalReason() == Entity.RemovalReason.DISCARDED && entity instanceof LivingEntity le) {
+                onDeath(le);
+            }
+        });
         ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damage, blocked) -> {
             if (source.getAttacker() instanceof PlayerEntity player && entity != player) {
                 lastHits.put(player.getUuid(), new HitRecord(new WeakReference<>(entity), entity.getWorld().getTime(),
@@ -83,6 +105,9 @@ public final class MindControl {
             lastHits.clear();
             deadGuards.clear();
             pendingRelease.clear();
+            missingGuards.clear();
+            pendingFreezes.clear();
+            frozenPlayers.clear();
         });
     }
 
@@ -95,6 +120,23 @@ public final class MindControl {
 
     static MindState getOrCreate(MobEntity mob) {
         return ((IMindControlled) mob).ac$getOrCreateMindState();
+    }
+
+    /** The target Mental Out makes it attack (Mind Scramble, Common Enemy), while it lasts. */
+    @Nullable
+    public static LivingEntity forcedTarget(Entity e) {
+        MindState s = state(e);
+        if (s == null || s.forcedTarget == null || s.forcedUntil <= e.getWorld().getTime()) {
+            return null;
+        }
+        return s.forcedTarget;
+    }
+
+    /** A mind scrambled by Mind Scramble: it attacks anyone, and anyone may fight it. */
+    public static boolean isScrambled(Entity e) {
+        MindState s = state(e);
+        return s != null && s.forcedTarget != null && s.forcedKind == MindState.FORCED_SCRAMBLE &&
+                s.forcedUntil > e.getWorld().getTime();
     }
 
     // ---- Target filter (MobEntityMixin, MobEntity#setTarget)
@@ -209,10 +251,12 @@ public final class MindControl {
 
     public static void freeze(MobEntity mob, int duration) {
         MindState s = getOrCreate(mob);
-        s.frozenUntil = Math.max(s.frozenUntil, mob.getWorld().getTime() + duration);
-        s.nextHalo = 0; // the halo is sent by the tick, for the whole freeze
+        long now = mob.getWorld().getTime();
+        s.frozenUntil = Math.max(s.frozenUntil, now + duration);
+        s.nextBack = now + MOEffects.BACK_EVERY; // the star lit by the signal, then back every 4 s (the tick)
         holdFrozen(mob);
         active.add(mob);
+        MOEffects.freeze(mob, (int) (s.frozenUntil - now)); // it keeps its pose
     }
 
     /** Players can't be stopped from the server: they are slowed down and weakened to the extreme instead. */
@@ -220,6 +264,13 @@ public final class MindControl {
         target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, duration, 6, false, false, true), caster);
         target.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, duration, 4, false, false, true), caster);
         target.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, duration, 4, false, false, true), caster);
+        long now = target.getWorld().getTime();
+        synchronized (frozenPlayers) {
+            long[] f = frozenPlayers.computeIfAbsent(target, p -> new long[2]);
+            f[0] = Math.max(f[0], now + duration);
+            f[1] = now + MOEffects.BACK_EVERY;
+            MOEffects.freeze(target, (int) (f[0] - now));
+        }
     }
 
     public static boolean isFrozen(MobEntity mob) {
@@ -249,6 +300,7 @@ public final class MindControl {
         s.forcedKind = kind;
         s.forcedBy = caster.getUuid();
         s.forcedRadius = radius;
+        s.nextBack = mob.getWorld().getTime() + MOEffects.BACK_EVERY;
         setTarget(mob, target);
         active.add(mob);
     }
@@ -272,17 +324,26 @@ public final class MindControl {
         Box box = mob.getBoundingBox().expand(radius);
         PlayerEntity casterPlayer = world.getPlayerByUuid(caster);
         LivingEntity best = closest(mob, radius, world.getEntitiesByClass(MobEntity.class, box, m -> m != mob &&
-                m.isAlive() && MentalOutHelper.isAggressive(m) && !MentalOutHelper.isBoss(m) &&
-                (casterPlayer == null || !MentalOutHelper.isAllyOf(m, casterPlayer)) && canAttack(mob, m)));
+                m.isAlive() && MentalOutHelper.isAggressive(m) && !MentalOutHelper.isImmune(m) &&
+                (casterPlayer == null || !MentalOutHelper.isAllyOf(m, casterPlayer)) && canAttackAnySide(mob, m)));
         if (best == null) {
             best = closest(mob, radius, world.getEntitiesByClass(MerchantEntity.class, box,
-                    m -> m.isAlive() && canAttack(mob, m)));
+                    m -> m.isAlive() && canAttackAnySide(mob, m)));
         }
         if (best == null) {
             best = closest(mob, radius, world.getEntitiesByClass(PlayerEntity.class, box, p -> p.isAlive() &&
-                    !p.getUuid().equals(caster) && MentalOutHelper.canAffectPlayer(p) && canAttack(mob, p)));
+                    !p.getUuid().equals(caster) && MentalOutHelper.canAffectPlayer(p) && canAttackAnySide(mob, p)));
         }
         return best;
+    }
+
+    /**
+     * Whether the mob may be made to attack the target whatever its usual side (its squad, its pack): Mental Out
+     * overrides it (not the scoreboard teams, nor what can't be hurt).
+     */
+    private static boolean canAttackAnySide(MobEntity mob, LivingEntity target) {
+        return target.canTakeDamage() && mob.canTarget(target.getType()) && !mob.isTeammate(target) &&
+                !(target instanceof PlayerEntity && mob.getWorld().getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL);
     }
 
     private static boolean canAttack(MobEntity mob, LivingEntity target) {
@@ -307,24 +368,45 @@ public final class MindControl {
     public static int commonEnemy(PlayerEntity caster, LivingEntity enemy, double radius, int duration) {
         int count = 0;
         for (MobEntity m : caster.getWorld().getEntitiesByClass(MobEntity.class, caster.getBoundingBox().expand(radius),
-                m -> m != enemy && m.isAlive() && !MentalOutHelper.isBoss(m) && MentalOutHelper.canAttack(m) &&
-                        m.squaredDistanceTo(caster) <= radius * radius && canAttack(m, enemy))) {
+                m -> m != enemy && m.isAlive() && !MentalOutHelper.isImmune(m) && MentalOutHelper.canAttack(m) &&
+                        m.squaredDistanceTo(caster) <= radius * radius && canAttackAnySide(m, enemy))) {
             force(m, enemy, duration, MindState.FORCED_COMMON_ENEMY, caster, radius);
+            MOEffects.star(m, MOEffects.WHITE); // the minds turned against it, all at once; nothing on the enemy
             ++count;
         }
         return count;
     }
 
-    /** Exterior: freezes every hostile mob around the caster (his own controlled mobs excepted). */
+    /**
+     * Exterior: freezes every hostile mob around the caster (his own controlled mobs excepted), each as the wave front
+     * reaches it (POWER_DESIGN.md § 11, 3A: the front reaches the edge of the zone in MOEffects.exteriorGrowTicks,
+     * fast then slowing down; a mob at d blocks from the caster's feet is reached at grow (1 - sqrt(1 - d / radius))).
+     */
     public static int exterior(PlayerEntity caster, double radius, int duration) {
         int count = 0;
+        long now = caster.getWorld().getTime();
+        int grow = MOEffects.exteriorGrowTicks(radius);
         for (MobEntity m : caster.getWorld().getEntitiesByClass(MobEntity.class, caster.getBoundingBox().expand(radius),
-                m -> m.isAlive() && !MentalOutHelper.isBoss(m) && MentalOutHelper.isHostileTo(m, caster) &&
+                m -> m.isAlive() && !MentalOutHelper.isImmune(m) && MentalOutHelper.isHostileTo(m, caster) &&
                         !MentalOutHelper.isAllyOf(m, caster) && m.squaredDistanceTo(caster) <= radius * radius)) {
-            freeze(m, duration);
+            double d = Math.sqrt(m.squaredDistanceTo(caster));
+            int delay = (int) Math.round(grow * (1 - Math.sqrt(Math.max(0, 1 - d / radius))));
+            if (delay <= 0) {
+                exteriorReached(m, duration);
+            } else {
+                pendingFreezes.add(new PendingFreeze(new WeakReference<>(m), now + delay, duration));
+            }
             ++count;
         }
         return count;
+    }
+
+    /** The wave front of Exterior reaches a mob: it stops, the star in its eyes. */
+    private static void exteriorReached(MobEntity m, int duration) {
+        if (m.isAlive() && !m.isRemoved()) {
+            freeze(m, duration);
+            MOEffects.star(m, MOEffects.WHITE);
+        }
     }
 
     // ---- Mind control (Mind Leash: followers, Queen's Guard: guards)
@@ -455,20 +537,71 @@ public final class MindControl {
 
     /** Drops the guards that died or are no longer guards from the player's guard list. */
     public static void validateGuards(ServerPlayerEntity owner) {
-        Set<UUID> guards = MentalOutData.get(owner).guards();
+        refreshGuards(owner);
+    }
+
+    /**
+     * Keeps the player's guard list up to date: the guards that died (even while he was offline), that are no longer
+     * his guards, or that are missing from their chunk although it is loaded with its entities (three checks in a row:
+     * removed without dying) are dropped; the loaded ones have their place noted (a guard in an unloaded chunk still
+     * counts).
+     */
+    public static void refreshGuards(ServerPlayerEntity owner) {
+        MinecraftServer server = owner.getServer();
+        if (server == null) {
+            return;
+        }
+        MentalOutData data = MentalOutData.get(owner);
+        Set<UUID> guards = data.guards();
         Set<UUID> dead = deadGuards.remove(owner.getUuid());
         if (dead != null) {
             guards.removeAll(dead);
         }
         guards.removeIf(id -> {
-            Entity e = findEntity(owner.getServer(), id);
-            return e != null && (!e.isAlive() || !isGuardOf(e, owner.getUuid()));
+            Entity e = findEntity(server, id);
+            if (e != null) {
+                missingGuards.remove(id);
+                if (!e.isAlive() || !isGuardOf(e, owner.getUuid())) {
+                    return true;
+                }
+                if (MentalOutHelper.isImmune(e)) { // a robot controlled before robots were immune
+                    if (e instanceof MobEntity m) {
+                        scheduleRelease(m);
+                    }
+                    return true;
+                }
+                data.setSpot(id, e.getWorld(), e.getChunkPos().toLong());
+                return false;
+            }
+            MentalOutData.Spot spot = data.spot(id);
+            if (spot == null) { // its place was never noted: dropped after three checks (released if found later)
+                int n = missingGuards.merge(id, 1, Integer::sum);
+                if (n >= 3) {
+                    missingGuards.remove(id);
+                    return true;
+                }
+                return false;
+            }
+            ServerWorld w = server.getWorld(net.minecraft.registry.RegistryKey.of(net.minecraft.registry.RegistryKeys.WORLD, spot.world()));
+            net.minecraft.util.math.ChunkPos cp = new net.minecraft.util.math.ChunkPos(spot.chunk());
+            if (w == null || !w.shouldTickEntity(cp.getCenterAtY(w.getSeaLevel()))) {
+                missingGuards.remove(id);
+                return false;
+            }
+            int n = missingGuards.merge(id, 1, Integer::sum);
+            if (n >= 3) {
+                missingGuards.remove(id);
+                return true;
+            }
+            return false;
         });
+        data.pruneSpots();
     }
 
     public static void addGuard(ServerPlayerEntity owner, MobEntity mob) {
         control(mob, owner, MindState.MODE_GUARD);
         MentalOutData.get(owner).guards().add(mob.getUuid());
+        MentalOutData.get(owner).setSpot(mob.getUuid(), mob.getWorld(), mob.getChunkPos().toLong());
     }
 
     public static void releaseGuard(ServerPlayerEntity owner, MobEntity mob) {
@@ -575,7 +708,8 @@ public final class MindControl {
     }
 
     public static void readNbt(MobEntity mob, NbtCompound nbt) {
-        if (mob.getWorld() == null || mob.getWorld().isClient || !nbt.contains(NBT_KEY, NbtElement.COMPOUND_TYPE)) {
+        if (mob.getWorld() == null || mob.getWorld().isClient || !nbt.contains(NBT_KEY, NbtElement.COMPOUND_TYPE) ||
+                MentalOutHelper.isImmune(mob)) { // a robot affected before robots were immune is freed
             return;
         }
         NbtCompound tag = nbt.getCompound(NBT_KEY);
@@ -584,7 +718,7 @@ public final class MindControl {
         boolean temporary = false;
         if (tag.getLong("FrozenUntil") > now) {
             s.frozenUntil = tag.getLong("FrozenUntil");
-            s.nextHalo = 0;
+            s.nextBack = 0;
             temporary = true;
         }
         if (tag.containsUuid("ForgetCaster") && tag.getLong("ForgetUntil") > now) {
@@ -659,6 +793,18 @@ public final class MindControl {
             }
             pendingRelease.clear();
         }
+        if (!pendingFreezes.isEmpty()) {
+            for (PendingFreeze f : new ArrayList<>(pendingFreezes)) {
+                MobEntity m = f.mob().get();
+                if (m == null || m.isRemoved()) {
+                    pendingFreezes.remove(f);
+                } else if (m.getWorld().getTime() >= f.at()) {
+                    pendingFreezes.remove(f);
+                    exteriorReached(m, f.duration());
+                }
+            }
+        }
+        tickFrozenPlayers();
         List<MobEntity> mobs;
         synchronized (active) {
             if (active.isEmpty()) {
@@ -674,13 +820,18 @@ public final class MindControl {
             }
             long now = mob.getWorld().getTime();
 
-            if (s.frozenUntil > now) {
-                if (now >= s.nextHalo) {
-                    MOEffects.halo(mob, (int) Math.min(HALO_SEGMENT + 10, s.frozenUntil - now));
-                    s.nextHalo = now + HALO_SEGMENT;
-                }
-            } else {
+            boolean frozen = s.frozenUntil > now;
+            if (!frozen) {
                 s.frozenUntil = 0;
+            }
+            // a mind held: its star comes back a second every 4 s (6B; a frozen one's stays lit, turning, § 11.8); the
+            // freeze told again to the players come since
+            if ((frozen || s.forcedTarget != null) && now >= s.nextBack) {
+                s.nextBack = now + MOEffects.BACK_EVERY;
+                MOEffects.back(mob);
+                if (frozen) {
+                    MOEffects.freeze(mob, (int) (s.frozenUntil - now));
+                }
             }
 
             // A forced target saved with the mob: found again once both are loaded
@@ -729,6 +880,32 @@ public final class MindControl {
 
             if (!s.hasTemporaryEffect(now)) {
                 active.remove(mob);
+            }
+        }
+    }
+
+    /** The players frozen by Mental Crash: their star back every 4 s, their freeze told again to the players come since. */
+    private static void tickFrozenPlayers() {
+        synchronized (frozenPlayers) {
+            if (frozenPlayers.isEmpty()) {
+                return;
+            }
+            Iterator<Map.Entry<PlayerEntity, long[]>> it = frozenPlayers.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<PlayerEntity, long[]> e = it.next();
+                PlayerEntity p = e.getKey();
+                long[] f = e.getValue();
+                long now = p.getWorld().getTime(), left = f[0] - now;
+                if (p.isRemoved() || !p.isAlive() || left <= 0 || !p.hasStatusEffect(StatusEffects.SLOWNESS)) {
+                    it.remove();
+                    if (!p.isRemoved() && left > 0) {
+                        MOEffects.freeze(p, 0); // milk, death: it moves again
+                    }
+                } else if (now >= f[1]) {
+                    f[1] = now + MOEffects.BACK_EVERY;
+                    MOEffects.back(p);
+                    MOEffects.freeze(p, (int) left);
+                }
             }
         }
     }

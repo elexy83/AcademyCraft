@@ -9,6 +9,7 @@ import cn.academy.event.ability.ReflectEvent;
 import cn.lambdalib2.util.MathUtils;
 import cn.lambdalib2.util.WorldUtils;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.decoration.ItemFrameEntity;
 import net.minecraft.entity.decoration.painting.PaintingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -55,6 +56,7 @@ public class AbilityContext {
 
         if (damage > 0 && (AbilityPipeline.canAttackPlayer() || (!(target instanceof PlayerEntity))) && canAttack(target)) {
             target.damage(new SkillDamageSource(player, skill), getFinalDamage(damage));
+            onAttacking(target);
         }
     }
 
@@ -63,6 +65,18 @@ public class AbilityContext {
 
         if (damage > 0 && (AbilityPipeline.canAttackPlayer() || (!(target instanceof PlayerEntity))) && canAttack(target)) {
             target.damage(new SkillDamageSource(player, skill).setDamageBypassesArmor(), getFinalDamage(damage));
+            onAttacking(target);
+        }
+    }
+
+    /**
+     * Port, added categories only (not part of the original mod): a skill attack counts as the player's attack for his
+     * pets (wolves, the white beetle, the liquid clones follow the target of AttackWithOwnerGoal), like a punch or an
+     * arrow. The original categories keep the original behaviour.
+     */
+    private void onAttacking(Entity target) {
+        if (skill.getCategory() != null && skill.getCategory().isAddedContent() && target instanceof LivingEntity) {
+            player.onAttacking(target);
         }
     }
 

@@ -56,7 +56,7 @@ public class QueensGuard extends Skill {
                 }
                 return;
             }
-            if (!(target instanceof MobEntity mob) || MentalOutHelper.isBoss(mob)) {
+            if (!(target instanceof MobEntity mob) || MentalOutHelper.isImmune(mob)) {
                 MentalOutHelper.fail(player, "queens_guard.invalid");
                 return;
             }
@@ -69,7 +69,7 @@ public class QueensGuard extends Skill {
                 MindControl.releaseGuard(owner, mob);
                 MentalOutHelper.info(player, "queens_guard.released", mob.getDisplayName());
                 MentalOutHelper.beep(player, 0.8f);
-                MOEffects.puff(mob, MOEffects.GREY);
+                MOEffects.release(mob);
                 MentalOutHelper.play(mob, MOSounds.RELEASE, 0.8f, 0.9f);
                 return;
             }
@@ -92,7 +92,7 @@ public class QueensGuard extends Skill {
 
             MentalOutHelper.beep(player, 1.6f);
             MentalOutHelper.play(mob, MOSounds.KIRA, 0.9f, 0.9f);
-            MOEffects.hit(mob, MOEffects.GOLD);
+            MOEffects.signal(mob, MOEffects.WHITE);
             MentalOutHelper.info(player, "queens_guard.done", mob.getDisplayName(), count + 1, max);
         }
     }

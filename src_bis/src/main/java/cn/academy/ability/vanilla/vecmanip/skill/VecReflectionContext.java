@@ -18,6 +18,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.projectile.AbstractWindChargeEntity;
 import net.minecraft.entity.projectile.ExplosiveProjectileEntity;
 import net.minecraft.entity.projectile.FireballEntity;
 import net.minecraft.entity.projectile.SmallFireballEntity;
@@ -40,11 +41,13 @@ import static cn.lambdalib2.util.VecUtils.subtract;
  * <p>
  * EntityFireball of 1.12 is ExplosiveProjectileEntity (its shootingEntity is the living owner). 1.21's fireballs no
  * longer keep the acceleration given when they're created (they accelerate along their velocity), so a reflected
- * fireball flies straight to the looked position (1.12's curved toward its random acceleration).
+ * fireball flies straight to the looked position (1.12's curved toward its random acceleration). The wind charges of
+ * 1.21 (ExplosiveProjectileEntity too) are sent back as they are, not turned into small fireballs.
  * <p>
- * Kept from the original: handleAttack sets _isAttacking before testing it, so an attack never costs CP, gives
- * experience nor damages the attacker (it is only absorbed); a large fireball without shooter makes
- * createNewFireball fail (NullPointerException).
+ * Fixed from the original (reported in multiplayer tests): handleAttack set _isAttacking before testing it, so an
+ * attack never cost CP, gave experience nor hurt the attacker, against the description of the skill ("make your
+ * opponent bear it") and the comment on the flag (it only guards against a reentrant reflection). A large fireball
+ * without shooter (in 1.21 also when its ghast died) made createNewFireball fail: the reflecting player shoots it.
  */
 public class VecReflectionContext extends Context<VecReflection> {
 
@@ -91,6 +94,7 @@ public class VecReflectionContext extends Context<VecReflection> {
         int range = 4;
         List<Entity> entities = WorldUtils.getEntities(player, range, t -> true);
         entities.removeAll(visited);
+        IVecReflectable.skipHeld(entities); // port addition
 
         for (Entity entity : entities) {
             if (EntityAffection.isMarked(entity)) {
@@ -99,7 +103,7 @@ public class VecReflectionContext extends Context<VecReflection> {
             AffectInfo info = EntityAffection.getAffectInfo(entity);
             if (info instanceof Affected affected) {
                 float difficulty = affected.difficulty();
-                if (entity instanceof ExplosiveProjectileEntity fireball) {
+                if (entity instanceof ExplosiveProjectileEntity fireball && !(entity instanceof AbstractWindChargeEntity)) {
                     if (consumeEntity(difficulty)) {
                         createNewFireball(fireball);
 
@@ -111,6 +115,9 @@ public class VecReflectionContext extends Context<VecReflection> {
                         reflect(entity, player);
 
                         EntityAffection.mark(entity);
+                        if (entity instanceof IVecReflectable r) { // port addition
+                            r.onVecReflected(player);
+                        }
 
                         ctx.addSkillExp(difficulty * 0.0008f);
                         sendToClient(MSG_REFLECT_ENTITY, entity);
@@ -132,8 +139,10 @@ public class VecReflectionContext extends Context<VecReflection> {
         ExplosiveProjectileEntity fireball;
 
         if (source instanceof FireballEntity l) {
-            fireball = new FireballEntity(world(), shootingEntity,
-                new Vec3d(shootingEntity.getX(), shootingEntity.getY(), shootingEntity.getZ()),
+            // Port fix: without shooter (1.21 also forgets a dead one), the reflecting player shoots it
+            LivingEntity shooter = shootingEntity != null ? shootingEntity : player;
+            fireball = new FireballEntity(world(), shooter,
+                new Vec3d(shooter.getX(), shooter.getY(), shooter.getZ()),
                 ((FireballEntityAccessor) l).ac$getExplosionPower());
         } else {
             if (shootingEntity == null) {
@@ -176,6 +185,10 @@ public class VecReflectionContext extends Context<VecReflection> {
      */
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent evt) {
+        // Port addition: Dark Matter's Unknown Matter goes through the reflection (not the light of Sunlight Prism)
+        if (cn.academy.ability.vanilla.darkmatter.DarkMatterHelper.piercesReflection(evt.getSource())) {
+            return;
+        }
         if (evt.getEntityLiving().equals(player)) {
             AttackResult r = handleAttack(evt.getSource(), evt.getAmount(), true);
             if (r.performed()) {
@@ -187,6 +200,9 @@ public class VecReflectionContext extends Context<VecReflection> {
 
     @SubscribeEvent
     public void onLivingHurt(LivingHurtEvent evt) {
+        if (cn.academy.ability.vanilla.darkmatter.DarkMatterHelper.piercesReflection(evt.getSource())) {
+            return;
+        }
         if (evt.getEntityLiving().equals(player) && evt.getAmount() <= 9999) {
             float dmg = handleAttack(evt.getSource(), evt.getAmount(), false).dmg();
             evt.setAmount(dmg);
@@ -206,22 +222,24 @@ public class VecReflectionContext extends Context<VecReflection> {
     private AttackResult handleAttack(DamageSource dmgSource, float dmg, boolean passby) {
         float reflectDamage = lerpf(0.6f, 1.2f, ctx.getSkillExp()) * dmg;
         if (!passby) { // Perform the action.
-            _isAttacking = true;
-
+            // Port fix: the original set the flag before testing it, so this was never done (see the class comment)
             if (!_isAttacking) {
-                consumeDamage(dmg);
-                ctx.addSkillExp(dmg * 0.0004f);
+                _isAttacking = true;
+                try {
+                    consumeDamage(dmg);
+                    ctx.addSkillExp(dmg * 0.0004f);
 
-                Entity sourceEntity = dmgSource.getSource();
-                if (sourceEntity != null && sourceEntity != player) {
-                    ctx.attack(sourceEntity, reflectDamage);
+                    Entity sourceEntity = dmgSource.getSource();
+                    if (sourceEntity != null && sourceEntity != player) {
+                        ctx.attack(sourceEntity, reflectDamage);
 
-                    if (!SideUtils.isClient())
-                        sendToClient(MSG_EFFECT, sourceEntity.getPos());
+                        if (!SideUtils.isClient())
+                            sendToClient(MSG_EFFECT, sourceEntity.getPos());
+                    }
+                } finally {
+                    _isAttacking = false;
                 }
             }
-
-            _isAttacking = false;
 
             return new AttackResult(true, dmg - reflectDamage);
         } else {

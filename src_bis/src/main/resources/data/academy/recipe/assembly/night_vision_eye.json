@@ -1,0 +1,43 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 0,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:spyglass"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:glowstone_dust"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:crystal_low"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:night_vision_eye",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:rogue_esper",
+    "academy:hsps15"
+  ]
+}

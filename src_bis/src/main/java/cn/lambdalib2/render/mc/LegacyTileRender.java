@@ -55,8 +55,10 @@ public abstract class LegacyTileRender<T extends BlockEntity> implements BlockEn
             MatrixStack deferred = new MatrixStack();
             deferred.peek().getPositionMatrix().set(matrices.peek().getPositionMatrix());
             deferred.peek().getNormalMatrix().set(matrices.peek().getNormalMatrix());
+            double cx = x + 0.5, cy = y + 0.5, cz = z + 0.5; // sorted by the distance of the block's center
             LegacyEntityRender.enqueuePass1(
-                    () -> renderInPass(te, deferred, vertexConsumers, light, x, y, z, partialTicks, 1));
+                    () -> renderInPass(te, deferred, vertexConsumers, light, x, y, z, partialTicks, 1),
+                    cx * cx + cy * cy + cz * cz);
         }
         if (pass0) {
             renderInPass(te, matrices, vertexConsumers, light, x, y, z, partialTicks, 0);

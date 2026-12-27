@@ -1,6 +1,11 @@
 package cn.academy.support.jei;
 
 import cn.academy.ACItems;
+import cn.academy.assembly.AssemblyContent;
+import cn.academy.assembly.ItemPlan;
+import cn.academy.enemy.esper.EsperPower;
+import cn.academy.enemy.esper.RogueEsperContent;
+import cn.academy.enemy.esper.RogueEsperSpawnEggItem;
 import cn.academy.item.ItemMeta;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.helpers.IGuiHelper;
@@ -22,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 public class SubModule implements IModPlugin {
     public FusorRecipeCategory fusorRecipeCategory;
     public MetalFormerRecipeCategory mfRecipeCategory;
+    public AssemblyRecipeCategory assemblyRecipeCategory;
 
     public SubModule() {
     }
@@ -43,6 +49,41 @@ public class SubModule implements IModPlugin {
         registry.registerSubtypeInterpreter(ACItems.matter_unit, new MetaSubtypes(true));
         registry.registerSubtypeInterpreter(ACItems.media_item, new MetaSubtypes(true));
         registry.registerSubtypeInterpreter(ACItems.induction_factor, new MetaSubtypes(false));
+        // added content (not in the original): the rogue espers' eggs, plain or a gang leader's, for each power
+        registry.registerSubtypeInterpreter(RogueEsperContent.SPAWN_EGG, new EsperEggSubtypes());
+        // the plans of the Precision Assembly Unit, one for each object
+        registry.registerSubtypeInterpreter(AssemblyContent.PLAN, new PlanSubtypes());
+    }
+
+    /** The plans: the same item, told apart by what it is the plan of (ItemPlan). */
+    private record PlanSubtypes() implements ISubtypeInterpreter<ItemStack> {
+        @Override
+        @Nullable
+        public Object getSubtypeData(ItemStack stack, UidContext context) {
+            return ItemPlan.object(stack);
+        }
+
+        @Override
+        public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+            Identifier id = ItemPlan.object(stack);
+            return id == null ? "" : id.toString();
+        }
+    }
+
+    /** The espers' eggs: the same item, told apart by its entity data, the power and the leader (RogueEsperSpawnEggItem). */
+    private record EsperEggSubtypes() implements ISubtypeInterpreter<ItemStack> {
+        @Override
+        @Nullable
+        public Object getSubtypeData(ItemStack stack, UidContext context) {
+            String s = getLegacyStringSubtypeInfo(stack, context);
+            return s.isEmpty() ? null : s;
+        }
+
+        @Override
+        public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+            EsperPower p = RogueEsperSpawnEggItem.power(stack);
+            return (p == null ? "" : p.id) + (RogueEsperSpawnEggItem.isLeaderEgg(stack) ? "_leader" : "");
+        }
     }
 
     private record MetaSubtypes(boolean hasSubtypes) implements ISubtypeInterpreter<ItemStack> {
@@ -70,6 +111,9 @@ public class SubModule implements IModPlugin {
 
         mfRecipeCategory = new MetalFormerRecipeCategory(guiHelper);
         registry.addRecipeCategories(mfRecipeCategory);
+
+        assemblyRecipeCategory = new AssemblyRecipeCategory(guiHelper);
+        registry.addRecipeCategories(assemblyRecipeCategory);
     }
 
     @Override
@@ -77,12 +121,14 @@ public class SubModule implements IModPlugin {
     {
         registry.addRecipes(fusorRecipeCategory.getRecipeType(), FusorRecipeCategory.loadCraftingRecipes());
         registry.addRecipes(mfRecipeCategory.getRecipeType(), MetalFormerRecipeCategory.loadCraftingRecipes());
+        registry.addRecipes(assemblyRecipeCategory.getRecipeType(), AssemblyRecipeCategory.loadCraftingRecipes());
     }
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registry) {
         registry.addRecipeCatalyst(fusorRecipeCategory.getBlockStack(), fusorRecipeCategory.getRecipeType());
         registry.addRecipeCatalyst(mfRecipeCategory.getBlockStack(), mfRecipeCategory.getRecipeType());
+        registry.addRecipeCatalyst(assemblyRecipeCategory.getBlockStack(), assemblyRecipeCategory.getRecipeType());
     }
 
 }

@@ -99,10 +99,13 @@ public final class HydroHelper {
         ctx.attack(target, damage);
     }
 
-    /** Pushes the entity away from (x, z) horizontally. */
+    /**
+     * Pushes the entity away from (x, z) horizontally. Not a player whose Vector Reflection is on: it absorbs the
+     * attack, the push with it.
+     */
     public static void knockback(Entity target, double fromX, double fromZ, double strength, double up) {
         double dx = target.getX() - fromX, dz = target.getZ() - fromZ, d = Math.sqrt(dx * dx + dz * dz);
-        if (d < 1e-3) {
+        if (d < 1e-3 || cn.academy.ability.vanilla.vecmanip.skill.VecReflection.reflects(target)) {
             return;
         }
         target.addVelocity(dx / d * strength, up, dz / d * strength);

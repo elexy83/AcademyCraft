@@ -6,7 +6,16 @@
     "MusicTrackerAccessor",
     "GameRendererInvoker",
     "GameRendererMixin",
-    "HeldItemRendererMixin"
+    "HeldItemRendererMixin",
+    "BipedEntityModelMixin",
+    "PlayerEntityRendererMixin",
+    "MinecraftClientMixin",
+    "EntityOutlineMixin",
+    "ModelPartAccessor",
+    "AnimalModelAccessor",
+    "LimbAnimatorMixin",
+    "LivingEntityRendererMixin",
+    "InGameHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -159,7 +159,7 @@ public abstract class CommandAIMBase extends ACCommand {
         "learn", "learn_all", "reset",
         "learned", "skills", "fullcp",
         "level", "exp", "cd_clear", "maxout",
-        "vat"
+        "vat", "fill", "guards", "plans"
     };
 
     public CommandAIMBase(String name) {
@@ -395,11 +395,107 @@ public abstract class CommandAIMBase extends ACCommand {
             return;
         }
 
+        // Mental Out (not part of the original mod): the player's guards of Queen's Guard, and forgetting them all
+        case "guards": {
+            if (!(player instanceof ServerPlayerEntity sp)) {
+                return;
+            }
+            java.util.Set<java.util.UUID> guards = cn.academy.ability.vanilla.mentalout.MentalOutData.get(sp).guards();
+            if (pars.length >= 2) {
+                if (!pars[1].equals("reset")) {
+                    sendChat(ics, locInvalid());
+                    return;
+                }
+                int listed = guards.size();
+                int released = cn.academy.ability.vanilla.mentalout.ai.MindControl.releaseAllGuards(sp);
+                cn.academy.ability.vanilla.mentalout.MentalOutData.get(sp).pruneSpots();
+                sendChat(ics, getLoc("guardsreset"), listed, released);
+                return;
+            }
+            sendChat(ics, getLoc("guardsstate"), guards.size());
+            for (java.util.UUID id : guards) {
+                net.minecraft.entity.Entity e = sp.getServer() == null ? null : findLoaded(sp.getServer(), id);
+                if (e != null) {
+                    sendChat(ics, getLoc("guardsloaded"), e.getDisplayName(), e.getBlockPos().toShortString(),
+                            e.getWorld().getRegistryKey().getValue().toString());
+                } else {
+                    cn.academy.ability.vanilla.mentalout.MentalOutData.Spot spot =
+                            cn.academy.ability.vanilla.mentalout.MentalOutData.get(sp).spot(id);
+                    net.minecraft.util.math.ChunkPos cp = spot == null ? null : new net.minecraft.util.math.ChunkPos(spot.chunk());
+                    sendChat(ics, getLoc("guardsfar"), cp == null ? "?" : (cp.getCenterX() + " " + cp.getCenterZ()),
+                            spot == null ? "?" : spot.world().toString());
+                }
+            }
+            return;
+        }
+
+        // Precision Assembly Unit (not part of the original mod): the plans the player knows; all of them, none
+        case "plans": {
+            cn.academy.assembly.AssemblyData plans = cn.academy.assembly.AssemblyData.get(player);
+            List<net.minecraft.util.Identifier> all = cn.academy.assembly.AssemblyRecipe.all(player.getWorld()).stream()
+                    .filter(cn.academy.assembly.AssemblyRecipe::needsPlan).map(cn.academy.assembly.AssemblyRecipe::object).toList();
+            if (pars.length >= 2) {
+                switch (pars[1]) {
+                    case "all" -> plans.learn(all);
+                    case "none" -> plans.forget();
+                    default -> {
+                        sendChat(ics, locInvalid());
+                        return;
+                    }
+                }
+            }
+            sendChat(ics, getLoc("plansstate"), (int) all.stream().filter(plans::knows).count(), all.size());
+            return;
+        }
+
+        // Not part of the original mod: fills the energy of the machine the player looks at (to test the Exterior
+        // vat, the matter fabricator...): a tile receiving wireless energy, the origin of a multiblock
+        case "fill": {
+            net.minecraft.util.hit.HitResult hit = player.raycast(10, 1, false);
+            net.minecraft.block.entity.BlockEntity te = null;
+            if (hit instanceof net.minecraft.util.hit.BlockHitResult bhit &&
+                    hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK) {
+                net.minecraft.util.math.BlockPos pos = bhit.getBlockPos();
+                net.minecraft.world.World world = player.getWorld();
+                if (world.getBlockState(pos).getBlock() instanceof cn.lambdalib2.multiblock.BlockMulti multi &&
+                        multi.getOrigin(world, pos) != null) {
+                    pos = multi.getOrigin(world, pos);
+                }
+                te = world.getBlockEntity(pos);
+            }
+            if (!(te instanceof cn.academy.block.tileentity.TileReceiverBase receiver)) {
+                sendChat(ics, getLoc("nofill"));
+                return;
+            }
+            receiver.energy = receiver.getMaxEnergy();
+            receiver.markDirty();
+            if (receiver instanceof cn.academy.ability.vanilla.mentalout.vat.TileExteriorVat vat) {
+                vat.sync();
+            } else if (receiver instanceof cn.academy.ability.vanilla.darkmatter.machine.TileMatterFabricator fab) {
+                fab.sync();
+            } else if (receiver instanceof cn.academy.assembly.unit.TileAssemblyUnit unit) {
+                unit.sync();
+            }
+            sendChat(ics, getLoc("filled"), (int) receiver.getMaxEnergy());
+            return;
+        }
+
         default: {
             sendChat(ics, getLoc("nocomm"));
             return;
         }
         }
+    }
+
+    /** A loaded entity of any world by its id. */
+    private static net.minecraft.entity.Entity findLoaded(net.minecraft.server.MinecraftServer server, java.util.UUID id) {
+        for (net.minecraft.server.world.ServerWorld w : server.getWorlds()) {
+            net.minecraft.entity.Entity e = w.getEntity(id);
+            if (e != null) {
+                return e;
+            }
+        }
+        return null;
     }
 
     private Integer tryParseInt(String str) {

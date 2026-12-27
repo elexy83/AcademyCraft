@@ -28,6 +28,8 @@ public final class HydroClient {
     private static final Identifier HUD_DROP = Resources.getTexture("guis/hydro_serpent");
 
     private static final Map<PlayerEntity, EntitySerpents> serpents = new WeakHashMap<>();
+    /** Whether each player around had his serpents out at the last tick: when they appear, they come out of the bucket. */
+    private static final Map<PlayerEntity, Boolean> hadSerpents = new WeakHashMap<>();
 
     public static void init() {
         EntityRendererRegistry.register(ACEntities.SERPENTS, SerpentsRender::new);
@@ -42,19 +44,28 @@ public final class HydroClient {
     private static void tick(MinecraftClient mc) {
         if (mc.world == null) {
             serpents.clear();
+            hadSerpents.clear();
             return;
         }
         for (AbstractClientPlayerEntity player : mc.world.getPlayers()) {
-            if (!HydroData.get(player).active) {
+            boolean active = HydroData.get(player).active;
+            boolean summoned = active && Boolean.FALSE.equals(hadSerpents.put(player, active));
+            if (!active) {
                 continue;
             }
             EntitySerpents e = serpents.get(player);
             if (e == null || e.isRemoved() || e.getWorld() != mc.world) {
-                e = new EntitySerpents(mc.world, player);
+                e = new EntitySerpents(mc.world, player, summoned);
                 mc.world.spawnEntity(e);
                 serpents.put(player, e);
             }
         }
+    }
+
+    /** The entity drawing the serpents of the player, if they are out or ending. */
+    public static EntitySerpents serpentsOf(PlayerEntity player) {
+        EntitySerpents e = serpents.get(player);
+        return e == null || e.isRemoved() ? null : e;
     }
 
     private static void hud(DrawContext ctx) {
@@ -67,8 +78,9 @@ public final class HydroClient {
             return;
         }
         int n = data.total, available = data.available(), size = 8, gap = 2;
-        int x0 = ctx.getScaledWindowWidth() / 2 - (n * size + (n - 1) * gap) / 2;
-        int y0 = ctx.getScaledWindowHeight() / 2 + 9;
+        // beside the hotbar, centered on its height
+        int x0 = cn.academy.ability.vanilla.liquidshadow.client.LSClient.besideHotbar(ctx, mc, n * size + (n - 1) * gap);
+        int y0 = ctx.getScaledWindowHeight() - 11 - size / 2;
         RenderSystem.enableBlend();
         for (int i = 0; i < n; ++i) {
             ctx.setShaderColor(1, 1, 1, i < available ? 0.95f : 0.28f);

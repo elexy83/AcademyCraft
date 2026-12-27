@@ -65,6 +65,30 @@ public class AcademyCraft implements ModInitializer {
         cn.academy.block.ACTileEntities.register();
         // Mental Out: Exterior, the brain vat (not part of the original mod)
         cn.academy.ability.vanilla.mentalout.vat.MentalOutContent.register();
+        // Dark Matter: the matter fabricator and the white beetle (not part of the original mod)
+        cn.academy.ability.vanilla.darkmatter.machine.DarkMatterContent.register();
+        // Liquid Shadow: the capsules of liquid metal, the shaped weapons and armor, the clones (not part of the
+        // original mod)
+        cn.academy.ability.vanilla.liquidshadow.item.LiquidItems.register();
+        // The security robots of Academy City (not part of the original mod)
+        cn.academy.robot.SecurityRobotContent.register();
+        // Enemies of Academy City: the HsPS-15 powered suits (not part of the original mod)
+        cn.academy.enemy.EnemyContent.register();
+        // Baba Yoshio: his Great Danes, his Mantis, his hideouts (not part of the original mod)
+        cn.academy.enemy.baba.BabaContent.register();
+        // Sogiita Gunha: his rare appearances, his colored explosions (not part of the original mod)
+        cn.academy.enemy.sogiita.SogiitaContent.register();
+        // Kuroyoru Umidori: her rare appearances, her nitrogen lances (not part of the original mod)
+        cn.academy.enemy.kuroyoru.KuroyoruContent.register();
+        // The cyborg parts and the Cyborg Therapy Unit that installs them (not part of the original mod)
+        cn.academy.cyborg.CyborgContent.register();
+        // Rogue espers: delinquent espers in gangs, at night (not part of the original mod)
+        cn.academy.enemy.esper.RogueEsperContent.register();
+        // The Precision Assembly Unit, its components, the plans (not part of the original mod)
+        cn.academy.assembly.AssemblyContent.register();
+        net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry.register(
+                cn.academy.entity.ACEntities.LIQUID_CLONE,
+                cn.academy.ability.vanilla.liquidshadow.entity.EntityLiquidClone.createAttributes());
         // IC2Support on Team Reborn Energy: the energy bridges exist when the API is loaded (IC2 in the original)
         if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("team_reborn_energy")) {
             cn.academy.support.ic2.IC2Support.register();
@@ -82,6 +106,12 @@ public class AcademyCraft implements ModInitializer {
                 cn.academy.terminal.app.AppAbout.class);
         // RegEntity
         cn.academy.entity.ACEntities.register();
+        cn.academy.enemy.EnemyContent.registerSpawns();
+        cn.academy.enemy.baba.BabaContent.registerSpawns();
+        cn.academy.enemy.sogiita.SogiitaContent.registerEvents();
+        cn.academy.enemy.kuroyoru.KuroyoruContent.registerEvents();
+        cn.academy.cyborg.CyborgContent.registerEvents();
+        cn.academy.enemy.esper.RogueEsperContent.registerSpawns();
 
         // DataParts (RegDataPartImpl)
         RegDataPart.Impl.register(AbilityData.class, CPData.class, CooldownData.class, PresetData.class,
@@ -90,7 +120,11 @@ public class AcademyCraft implements ModInitializer {
                 cn.academy.misc.media.MediaAcquireData.class,
                 cn.academy.ability.vanilla.teleporter.skill.LocTeleportData.class,
                 cn.academy.ability.vanilla.mentalout.MentalOutData.class,
-                cn.academy.ability.vanilla.hydrohand.HydroData.class);
+                cn.academy.ability.vanilla.hydrohand.HydroData.class,
+                cn.academy.ability.vanilla.darkmatter.DarkMatterData.class,
+                cn.academy.ability.vanilla.liquidshadow.LiquidShadowData.class,
+                cn.academy.cyborg.CyborgData.class,
+                cn.academy.assembly.AssemblyData.class);
         if (SideUtils.isClientEnvironment()) {
             AcademyCraftClient.registerClientDataParts();
         }
@@ -118,7 +152,10 @@ public class AcademyCraft implements ModInitializer {
         cn.academy.ability.vanilla.teleporter.skill.LTNetDelegate._init();
         // Mental Out (not part of the original mod)
         cn.academy.ability.vanilla.mentalout.ai.MindControl.init();
+        cn.academy.ability.vanilla.mentalout.skill.BerserkMode.init();
         cn.academy.ability.vanilla.mentalout.MOSounds.register();
+        // Liquid Shadow's own sounds (not part of the original mod)
+        cn.academy.ability.vanilla.liquidshadow.LSSounds.register();
         cn.academy.advancements.ACAdvancements.init();
         cn.academy.energy.api.IFNodeManager.init();
         cn.academy.energy.api.IFReceiverManager.init();
@@ -138,6 +175,7 @@ public class AcademyCraft implements ModInitializer {
         // Crafting (MFIFRecipes @StateEventCallback); the ore dictionary recipes need the server's tags
         cn.academy.crafting.MetalFormerRecipes._init();
         cn.academy.crafting.MFIFRecipes.init();
+        cn.academy.ability.vanilla.liquidshadow.item.LiquidItems.addRecipes();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> cn.academy.crafting.MFIFRecipes.initOreDictRecipes(
                 server.getRecipeManager(), server.getOverworld()));
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
@@ -161,7 +199,10 @@ public class AcademyCraft implements ModInitializer {
                 cn.academy.block.block.BlockMetalFormer.class,
                 cn.academy.block.block.BlockImagFusor.class,
                 cn.academy.block.block.BlockAbilityInterferer.class,
-                cn.academy.ability.vanilla.mentalout.vat.BlockExteriorVat.class);
+                cn.academy.ability.vanilla.mentalout.vat.BlockExteriorVat.class,
+                cn.academy.ability.vanilla.darkmatter.machine.BlockMatterFabricator.class,
+                cn.academy.cyborg.unit.BlockTherapyUnit.class,
+                cn.academy.assembly.unit.BlockAssemblyUnit.class);
 
         // ---- postInit ----
         CategoryManager.postInit();

@@ -36,6 +36,16 @@ public class VanillaCategories {
     public static final cn.academy.ability.vanilla.hydrohand.CatHydroHand hydroHand =
             new cn.academy.ability.vanilla.hydrohand.CatHydroHand();
 
+    /** Not part of the original mod (id 6, after Hydro Hand). */
+    @RegCategory
+    public static final cn.academy.ability.vanilla.darkmatter.CatDarkMatter darkMatter =
+            new cn.academy.ability.vanilla.darkmatter.CatDarkMatter();
+
+    /** Not part of the original mod (id 7, after Dark Matter). */
+    @RegCategory
+    public static final cn.academy.ability.vanilla.liquidshadow.CatLiquidShadow liquidShadow =
+            new cn.academy.ability.vanilla.liquidshadow.CatLiquidShadow();
+
     /** FMLInitializationEvent callback of the original. */
     public static void init() {
         cn.academy.crafting.MetalFormerRecipes.INSTANCE.add(new net.minecraft.item.ItemStack(cn.academy.ACItems.reinforced_iron_plate),

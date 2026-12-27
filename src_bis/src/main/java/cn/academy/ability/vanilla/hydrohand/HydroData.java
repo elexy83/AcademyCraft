@@ -53,10 +53,16 @@ public class HydroData extends DataPart<PlayerEntity> {
     /** Serpents merged in the Hydro Sphere being formed (0: none). */
     @SerializeIncluded
     public int sphere;
+    /**
+     * Busy serpents that the client draws leaving their place and coming back to it (strikes, the return from the
+     * thrown sphere): it keeps them in their places in the orbit, choosing itself when they leave and come back.
+     */
+    @SerializeIncluded
+    public int away;
 
     // Server only
     private int gen;
-    /** Timed reservations: {ticks left, serpents, generation}. */
+    /** Timed reservations: {ticks left, serpents, generation, 1 if away}. */
     private final List<int[]> timed = new ArrayList<>();
     private boolean dirty;
     private int ticker;
@@ -96,7 +102,7 @@ public class HydroData extends DataPart<PlayerEntity> {
     public void clear() {
         ++gen;
         active = false;
-        total = busy = sphere = 0;
+        total = busy = sphere = away = 0;
         armor = vortex = drill = false;
         timed.clear();
         markDirty();
@@ -125,7 +131,20 @@ public class HydroData extends DataPart<PlayerEntity> {
         if (!reserve(n)) {
             return false;
         }
-        timed.add(new int[] { ticks, n, gen });
+        timed.add(new int[] { ticks, n, gen, 0 });
+        return true;
+    }
+
+    /**
+     * Reserves n available serpents for the given ticks, drawn by the client leaving their places and coming back to
+     * them (a strike): see away.
+     */
+    public boolean reserveAway(int n, int ticks) {
+        if (!reserve(n)) {
+            return false;
+        }
+        away += n;
+        timed.add(new int[] { ticks, n, gen, 1 });
         return true;
     }
 
@@ -140,7 +159,19 @@ public class HydroData extends DataPart<PlayerEntity> {
     /** Releases n serpents reserved during the given generation, after some ticks. */
     public void releaseLater(int n, int ticks, int generation) {
         if (active && generation == gen) {
-            timed.add(new int[] { ticks, n, generation });
+            timed.add(new int[] { ticks, n, generation, 0 });
+        }
+    }
+
+    /**
+     * Releases n reserved serpents after some ticks, drawn meanwhile by the client coming back to their places (from
+     * the thrown sphere): see away.
+     */
+    public void releaseLaterAway(int n, int ticks, int generation) {
+        if (active && generation == gen) {
+            away += n;
+            timed.add(new int[] { ticks, n, generation, 1 });
+            markDirty();
         }
     }
 
@@ -212,6 +243,9 @@ public class HydroData extends DataPart<PlayerEntity> {
             int[] t = it.next();
             if (--t[0] <= 0) {
                 it.remove();
+                if (t[3] == 1 && active && t[2] == gen) {
+                    away = Math.max(0, away - t[1]);
+                }
                 release(t[1], t[2]);
             }
         }
@@ -252,7 +286,7 @@ public class HydroData extends DataPart<PlayerEntity> {
     public void fromNBT(NbtCompound tag) {
         total = tag.getInt("Total");
         active = tag.getBoolean("Active") && total > 0;
-        busy = sphere = 0;
+        busy = sphere = away = 0;
         armor = vortex = drill = false;
         timed.clear();
     }

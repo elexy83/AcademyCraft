@@ -1,0 +1,54 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 11,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:cyborg_arm_fragment"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:artificial_muscle"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:energy_convert_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:cyborg_arm",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:kuroyoru_umidori"
+  ]
+}

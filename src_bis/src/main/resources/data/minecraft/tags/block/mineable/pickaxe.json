@@ -8,6 +8,8 @@
     "academy:dev_advanced",
     "academy:dev_normal",
     "academy:exterior_vat",
+    "academy:cyborg_therapy_unit",
+    "academy:matter_fabricator",
     "academy:imag_fusor",
     "academy:imagsil_ore",
     "academy:machine_frame",
@@ -29,6 +31,7 @@
     {
       "id": "academy:eu_output",
       "required": false
-    }
+    },
+    "academy:assembly_unit"
   ]
 }

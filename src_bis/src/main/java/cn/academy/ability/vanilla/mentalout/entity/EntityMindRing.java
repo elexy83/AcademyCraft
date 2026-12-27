@@ -10,11 +10,13 @@ import net.minecraft.world.World;
 
 /**
  * A glowing ring of Mental Out (client only effect, never saved): the "signal" received by a mind (rings facing the
- * camera), a ring on the ground, or the halo of a frozen entity (a flat ring with orbiting stars) that follows it.
+ * camera), a ring on the ground, the halo of a frozen entity (a flat ring with orbiting stars) that follows it, the
+ * stars in the eyes of a mind under control (like the star pupils of Misaki's victims in the anime), or the red
+ * reticle on the common enemy.
  */
 public class EntityMindRing extends Entity implements IRenderPass {
 
-    public static final int STYLE_CAMERA = 0, STYLE_GROUND = 1, STYLE_HALO = 2;
+    public static final int STYLE_CAMERA = 0, STYLE_GROUND = 1, STYLE_HALO = 2, STYLE_EYES = 3, STYLE_RETICLE = 4;
 
     public int style = STYLE_CAMERA;
     /** ARGB */

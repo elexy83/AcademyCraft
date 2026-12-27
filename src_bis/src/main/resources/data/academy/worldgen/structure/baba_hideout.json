@@ -1,0 +1,12 @@
+{
+  "type": "academy:baba_hideout",
+  "biomes": "#academy:has_structure/baba_hideout",
+  "step": "surface_structures",
+  "terrain_adaptation": "beard_box",
+  "spawn_overrides": {
+    "monster": {
+      "bounding_box": "full",
+      "spawns": []
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "type": "academy:assembly",
+  "category": "machines",
+  "order": 0,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:diamond_block"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:crystal_pure"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:resonance_component"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:machine_frame"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "academy:matter_unit"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:matter_fabricator",
+    "count": 1
+  },
+  "energy": 15000,
+  "time": 240,
+  "plan": [
+    "academy:kuroyoru_umidori",
+    "academy:baba_yoshio"
+  ]
+}

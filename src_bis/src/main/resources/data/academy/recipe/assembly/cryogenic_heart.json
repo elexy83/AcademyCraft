@@ -1,0 +1,53 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 6,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:shadow_metal"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:totem_of_undying"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:artificial_muscle"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:blue_ice"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "academy:energy_convert_component"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:cryogenic_heart",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:kuroyoru_umidori"
+  ]
+}

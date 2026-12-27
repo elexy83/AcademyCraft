@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "academy:security_robot",
+    "academy:cleaning_robot"
+  ]
+}

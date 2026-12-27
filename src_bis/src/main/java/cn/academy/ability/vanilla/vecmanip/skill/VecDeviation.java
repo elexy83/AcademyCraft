@@ -32,8 +32,14 @@ public class VecDeviation extends Skill {
 
     @SubscribeEvent
     public void onLivingHurt(LivingHurtEvent evt) {
-        if (evt.getEntity() instanceof PlayerEntity) {
-            Optional<VecDeviationContext> ctx = ContextManager.instance.find(VecDeviationContext.class);
+        // Port addition: Dark Matter's Unknown Matter goes through the deviation
+        if (cn.academy.ability.vanilla.darkmatter.DarkMatterHelper.pierces(evt.getSource())) {
+            return;
+        }
+        if (evt.getEntity() instanceof PlayerEntity hurt) {
+            // Port fix: the original took the first deviation found, any player's: in multiplayer, the deviation of
+            // one player protected all the others (and cost him the CP)
+            Optional<VecDeviationContext> ctx = ContextManager.instance.find(VecDeviationContext.class, hurt);
             if (ctx.isPresent() && evt.getAmount() <= 9999) {
                 float reduce = ctx.get().reduceDamage(evt.getAmount());
                 evt.setAmount(reduce);

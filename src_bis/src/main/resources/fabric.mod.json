@@ -11,10 +11,10 @@
     "Lambda Innovation Team"
   ],
   "contact": {
-    "homepage": "https://ac.li-dev.cn/",
-    "sources": "https://github.com/LovelyCatHyt/AcademyCraft"
+    "homepage": "https://github.com/LambdaInnovation/AcademyCraft",
+    "sources": "https://github.com/elexy83/AcademyCraft"
   },
-  "license": "LGPL-2.1",
+  "license": "GPL-3.0-only",
   "icon": "logo.png",
   "environment": "*",
   "entrypoints": {
@@ -38,8 +38,8 @@
   ],
   "depends": {
     "fabricloader": ">=0.16.0",
-    "fabric-api": "*",
-    "minecraft": "~1.21.1",
+    "fabric-api": ">=0.106.0",
+    "minecraft": "1.21.1",
     "java": ">=21"
   }
 }

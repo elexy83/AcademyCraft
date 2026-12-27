@@ -1,0 +1,29 @@
+{
+  "type": "academy:assembly",
+  "category": "components",
+  "order": 0,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:magnetic_coil"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:data_chip"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:servomotor",
+    "count": 2
+  },
+  "energy": 2000,
+  "time": 80
+}

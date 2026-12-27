@@ -6,7 +6,6 @@ import cn.academy.ability.vanilla.hydrohand.HydroData;
 import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
 import cn.lambdalib2.util.MathUtils;
 import cn.lambdalib2.util.Side;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 
 /**
@@ -55,11 +54,6 @@ public abstract class HydroContext<S extends Skill> extends Context<S> {
     protected boolean serpentsAlive() {
         HydroData data = data();
         return gen >= 0 && data.active && data.generation() == gen;
-    }
-
-    /** The ticks for a serpent to reach the target (about 1.4 blocks per tick). */
-    protected static int flightTicks(Entity from, Entity to) {
-        return (int) MathUtils.clampd(3, 12, from.distanceTo(to) / 1.4);
     }
 
     /**

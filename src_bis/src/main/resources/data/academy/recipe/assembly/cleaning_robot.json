@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "robots",
+  "order": 0,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:calc_chip"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:hopper"
+      }
+    },
+    {
+      "ingredient": {
+        "tag": "minecraft:wool"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:iron_ingot"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:cleaning_robot",
+    "count": 1
+  },
+  "energy": 10000,
+  "time": 200,
+  "plan": [
+    "academy:great_dane",
+    "academy:rogue_esper"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "type": "academy:assembly",
+  "category": "components",
+  "order": 3,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:wafer"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:calc_chip"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "academy:crystal_normal"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:gold_ingot"
+      },
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "academy:silicorundum_processor",
+    "count": 1
+  },
+  "energy": 2000,
+  "time": 80
+}

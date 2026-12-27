@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 12,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:artificial_muscle"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:suit_actuator"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 6
+    }
+  ],
+  "result": {
+    "id": "academy:sprint_legs",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:hsps15"
+  ]
+}

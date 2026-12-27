@@ -113,7 +113,7 @@ public class AffectionImplant extends Skill {
                 MentalOutHelper.beep(player, 1.5f);
                 MentalOutHelper.play(villager, SoundEvents.ENTITY_VILLAGER_YES, 1.0f, 1.0f);
                 MentalOutHelper.play(villager, MOSounds.KIRA, 0.8f, 1.25f);
-                MOEffects.hit(villager, MOEffects.PINK);
+                MOEffects.signal(villager, MOEffects.PINK);
                 MentalOutHelper.info(player, "affection_implant.discount", Math.round(discount * 100),
                         MentalOutHelper.formatDuration(duration));
                 return;
@@ -140,12 +140,12 @@ public class AffectionImplant extends Skill {
                     MindControl.release(mob);
                 }
                 tame(target, player);
-                MOEffects.hit(target, MOEffects.PINK);
+                MOEffects.signal(target, MOEffects.PINK);
                 MentalOutHelper.play(target, MOSounds.KIRA, 0.8f, 1.25f);
                 MentalOutHelper.info(player, "affection_implant.tamed", target.getDisplayName());
                 ctx.addSkillExp(0.008f);
             } else {
-                MOEffects.puff(target, MOEffects.GREY);
+                MOEffects.resist(target, MOEffects.PINK); // the star lit, then broken
                 MentalOutHelper.play(target, MOSounds.RESIST, 0.8f, 1.0f);
                 MentalOutHelper.fail(player, "affection_implant.resisted", Math.round(chance * 100));
                 ctx.addSkillExp(0.003f);

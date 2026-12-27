@@ -1,15 +1,14 @@
 package cn.academy.ability.vanilla.hydrohand.client;
 
+import cn.academy.ability.vanilla.hydrohand.HydroMotion.V3;
 import cn.academy.ability.vanilla.hydrohand.entity.EntityHydroSphere;
 import cn.lambdalib2.render.legacy.GL11;
 import cn.lambdalib2.render.mc.LegacyEntityRender;
+import cn.lambdalib2.util.GameTimer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Vector3f;
 
-/**
- * Draws the thrown sphere of Hydro Sphere (client only): a rippling ball of water with a trail of droplets.
- */
+/** Draws a thrown Hydro Sphere (3D): Baba's pocket, its white bubbles inside, four drops trailing behind it. */
 public class HydroSphereRender extends LegacyEntityRender<EntityHydroSphere> {
 
     public HydroSphereRender(EntityRendererFactory.Context ctx) {
@@ -18,27 +17,22 @@ public class HydroSphereRender extends LegacyEntityRender<EntityHydroSphere> {
 
     @Override
     public void doRender(EntityHydroSphere e, double x, double y, double z, float yaw, float partialTicks) {
-        double time = (e.age + partialTicks) / 20.0;
-        double r = EntityHydroSphere.sizeFor(e.serpents());
-        WaterDraw.begin();
+        double R = EntityHydroSphere.sizeFor(e.serpents());
+        Vec3d pos = e.getLerpedPos(partialTicks);
         GL11.glPushMatrix();
-        GL11.glTranslated(x, y + e.getHeight() / 2, z);
-        Vector3f cam = WaterDraw.camera();
+        GL11.glTranslated(x, y, z);
+        Water.Sink s = new Water.Sink(pos, currentLight);
+        V3 c = Currents.sheet(pos.add(0, e.getHeight() / 2, 0));
+        Currents.pocket(s, c, R, GameTimer.getTime());
         Vec3d v = e.getVelocity();
-        double speed = v.length();
-        // Stretched a little along its flight
-        WaterDraw.blob(Vec3d.ZERO, r, r, r, cam, 0.82f, time * 1.2, 0.1, time);
-        if (speed > 0.05) {
-            Vec3d back = v.multiply(-1 / speed);
-            for (int i = 0; i < 6; ++i) {
-                double f = (i + 1) / 7.0;
-                Vec3d p = back.multiply(r + f * 1.6).add(
-                        (WaterDraw.hash(i + e.getId()) - 0.5) * r, (WaterDraw.hash(i * 3 + e.getId()) - 0.5) * r, 0);
-                WaterDraw.droplet(cam, p, 0.16 * (1 - f) + 0.05, 0.7f * (float) (1 - f));
+        if (v.lengthSquared() > 1e-4) {
+            V3 back = Currents.sheet(v).norm().mul(-1);
+            for (int k = 0; k < 4; ++k) {
+                s.drop(c.add(back, R + 0.12 + 0.16 * k).add(0, 0, 0.03 * k), 0.026 - 0.004 * k, back.mul(-1), 1.8);
             }
         }
+        s.flush(currentVertexConsumers, GL11.getMatrices().peek().getPositionMatrix());
         GL11.glPopMatrix();
-        WaterDraw.end();
     }
 
 }

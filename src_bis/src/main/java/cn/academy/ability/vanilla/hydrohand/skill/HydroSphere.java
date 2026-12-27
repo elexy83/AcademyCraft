@@ -3,6 +3,7 @@ package cn.academy.ability.vanilla.hydrohand.skill;
 import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.vanilla.hydrohand.HydroData;
+import cn.academy.ability.vanilla.hydrohand.HydroEffects;
 import cn.academy.ability.vanilla.hydrohand.HydroHelper;
 import cn.academy.ability.vanilla.hydrohand.HydroSounds;
 import cn.academy.ability.vanilla.hydrohand.entity.EntityHydroSphere;
@@ -88,6 +89,7 @@ public class HydroSphere extends Skill {
                             lerp(5, 8) * serpents, lerp(2, 3.5f));
                     player.getWorld().spawnEntity(sphere);
                     thrown = true;
+                    HydroEffects.thrown(player);    // before the flag: the currents in the ball fly with it
                     data().setSphere(0);
                     HydroHelper.play(player, HydroSounds.THROW, 1.0f, 0.6f);
                     HydroHelper.play(player, HydroSounds.SWISH, 0.8f, 0.9f);

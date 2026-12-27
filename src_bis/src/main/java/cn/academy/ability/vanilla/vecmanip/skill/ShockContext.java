@@ -19,6 +19,9 @@ import static cn.lambdalib2.util.VecUtils.subtract;
  * object ShockContext + class ShockContext of DirectedShock.scala.
  * <p>
  * Kept from the original: the knockback's z motion uses the y component.
+ * <p>
+ * Port fix (multiplayer tests): a player whose Vector Reflection is on is not knocked back (the reflection absorbs
+ * the blow, and VecReflectionContext was made to cancel the knockback of the attacks it absorbs).
  */
 public class ShockContext extends Context<DirectedShock> {
 
@@ -79,14 +82,19 @@ public class ShockContext extends Context<DirectedShock> {
             RayTraceResult trace = Raytrace.traceLiving(player, 3, EntitySelectors.living());
             if (trace != null && trace.typeOfHit == RayTraceResult.Type.ENTITY) {
                 Entity entity = trace.entityHit;
+                boolean reflects = VecReflection.reflects(entity);
                 ctx.attack(entity, damage);
-                knockback(entity);
+                if (!reflects) {
+                    knockback(entity);
+                }
                 ctx.setCooldown((int) lerpf(60, 20, ctx.getSkillExp()));
                 sendToClient(MSG_GENERATE_EFFECT, entity);
 //                if (ctx.getSkillExp >= 0.5f) ACAdvancements.trigger(player, ACAdvancements.ac_milestone.ID)
 
-                Vec3d delta = multiply(subtract(entity.getPos(), player.getPos()).normalize(), 0.24);
-                entity.setVelocity(entity.getVelocity().add(delta));
+                if (!reflects) {
+                    Vec3d delta = multiply(subtract(entity.getPos(), player.getPos()).normalize(), 0.24);
+                    entity.setVelocity(entity.getVelocity().add(delta));
+                }
 
                 ctx.addSkillExp(0.0035f);
             } else {
@@ -99,7 +107,9 @@ public class ShockContext extends Context<DirectedShock> {
 
     @Listener(channel=MSG_GENERATE_EFFECT, side={Side.CLIENT})
     void c_effect(Entity ent) {
-        knockback(ent);
+        if (!VecReflection.reflects(ent)) {
+            knockback(ent);
+        }
         punched = true;
     }
 

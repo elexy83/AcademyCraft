@@ -44,13 +44,18 @@ public class ControlOverrider {
      * @return Whether vanilla handling of this key should be blocked now.
      */
     public static boolean isBlocked(InputUtil.Key key) {
+        return isBlocked(toKeyID(key));
+    }
+
+    /** Same, for a LambdaLib2 key ID (see KeyManager): port addition, for the keys of the added content. */
+    public static boolean isBlocked(int keyID) {
         if (locksReleased) {
             return false;
         }
         if (completeOverriding) {
             return true;
         }
-        return activeKeys.contains(toKeyID(key));
+        return activeKeys.contains(keyID);
     }
 
     /**

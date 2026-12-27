@@ -1,0 +1,35 @@
+{
+  "type": "academy:assembly",
+  "category": "components",
+  "order": 2,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:brain_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:info_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:needle"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:gold_ingot"
+      },
+      "count": 2
+    }
+  ],
+  "result": {
+    "id": "academy:neural_interface",
+    "count": 1
+  },
+  "energy": 2000,
+  "time": 80
+}

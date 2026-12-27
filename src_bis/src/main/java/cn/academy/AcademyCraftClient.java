@@ -127,8 +127,28 @@ public class AcademyCraftClient implements ClientModInitializer {
                 cn.academy.ability.vanilla.mentalout.client.MindRingRender::new);
         EntityRendererRegistry.register(ACEntities.MIND_FIELD,
                 cn.academy.ability.vanilla.mentalout.client.MindFieldRender::new);
+        net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(ACItems.remote_control,
+                new cn.academy.ability.vanilla.mentalout.client.RemoteControlItemRender());
+        // its signs (POWER_DESIGN.md § 11): the star in the eyes, the frozen pose, Exterior's negative
+        cn.academy.ability.vanilla.mentalout.client.MOClient.init();
         // Hydro Hand (not part of the original mod): renderers, the serpents of the players around, HUD
         cn.academy.ability.vanilla.hydrohand.client.HydroClient.init();
+        // Dark Matter (not part of the original mod): renderers, the wings of the players around, double jump
+        cn.academy.ability.vanilla.darkmatter.client.DMClient.init();
+        // Liquid Shadow (not part of the original mod): renderers, the shapes held by the players around, HUD
+        cn.academy.ability.vanilla.liquidshadow.client.LSClient.init();
+        // Security robots (not part of the original mod)
+        cn.academy.robot.client.RobotClient.init();
+        // Enemies (not part of the original mod)
+        cn.academy.enemy.client.EnemyClient.init();
+        cn.academy.enemy.baba.client.BabaClient.init();
+        cn.academy.enemy.sogiita.client.SogiitaClient.init();
+        cn.academy.enemy.kuroyoru.client.KuroyoruClient.init();
+        cn.academy.enemy.esper.client.RogueEsperClient.init();
+        // The cyborg parts and the Cyborg Therapy Unit (not part of the original mod)
+        cn.academy.cyborg.client.CyborgClient.init();
+        // The Precision Assembly Unit (not part of the original mod)
+        cn.academy.assembly.client.AssemblyClient.init();
         EntityRendererRegistry.register(ACEntities.MINE_DETECT_HANDLER,
                 cn.academy.ability.vanilla.electromaster.skill.HandlerRender::new);
     }
@@ -137,10 +157,10 @@ public class AcademyCraftClient implements ClientModInitializer {
     private static void registerBlockEntityRenderers() {
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
                 cn.academy.block.ACTileEntities.MATRIX, ctx -> cn.academy.client.render.block.RenderMatrix.instance);
-        // Mental Out (not part of the original mod)
+        // Mental Out (not part of the original mod; RenderExteriorVatV1: the vat drawn by code)
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
                 cn.academy.ability.vanilla.mentalout.vat.MentalOutContent.EXTERIOR_VAT_TILE,
-                ctx -> cn.academy.ability.vanilla.mentalout.vat.client.RenderExteriorVat.instance);
+                cn.academy.ability.vanilla.mentalout.vat.client.RenderExteriorVat::new);
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(
                 cn.academy.block.ACTileEntities.SOLAR_GEN, ctx -> cn.academy.client.render.block.RenderSolarGen.instance);
         net.minecraft.client.render.block.entity.BlockEntityRendererFactories.register(

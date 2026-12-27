@@ -504,5 +504,339 @@
         "stream": false
       }
     ]
+  },
+  "liquidshadow.form": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.form",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/form",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.put_away": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.put_away",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/put_away",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.clone_death": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.clone_death",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/clone_death",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.throw": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.throw",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/throw",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.stick": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.stick",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/stick",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.slam": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.slam",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/slam",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.charge": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.charge",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/charge",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.recover": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.recover",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/recover",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.whip_side": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.whip_side",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/whip_side",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.whip_over": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.whip_over",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/whip_over",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.armor": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.armor",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/armor",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.ricochet": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.ricochet",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/ricochet",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.sky": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.sky",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/sky",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.rain": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.rain",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/rain",
+        "stream": false
+      }
+    ]
+  },
+  "liquidshadow.slip": {
+    "category": "master",
+    "subtitle": "subtitles.academy.liquidshadow.slip",
+    "sounds": [
+      {
+        "name": "academy:liquidshadow/slip",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.brush": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.brush",
+    "sounds": [
+      {
+        "name": "academy:sogiita/brush1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/brush2",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/brush3",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.blow": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.blow",
+    "sounds": [
+      {
+        "name": "academy:sogiita/blow1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/blow2",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/blow3",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/blow4",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.miss": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.miss",
+    "sounds": [
+      {
+        "name": "academy:sogiita/miss1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/miss2",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.ground": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.ground",
+    "sounds": [
+      {
+        "name": "academy:sogiita/ground1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/ground2",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/ground3",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.vanish": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.vanish",
+    "sounds": [
+      {
+        "name": "academy:sogiita/vanish",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.puff": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.puff",
+    "sounds": [
+      {
+        "name": "academy:sogiita/puff1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/puff2",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/puff3",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.jump": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.jump",
+    "sounds": [
+      {
+        "name": "academy:sogiita/jump",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.rush": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.rush",
+    "sounds": [
+      {
+        "name": "academy:sogiita/rush1",
+        "stream": false
+      },
+      {
+        "name": "academy:sogiita/rush2",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.charge_30": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.charge",
+    "sounds": [
+      {
+        "name": "academy:sogiita/charge_30",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.charge_24": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.charge",
+    "sounds": [
+      {
+        "name": "academy:sogiita/charge_24",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.charge_20": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.charge",
+    "sounds": [
+      {
+        "name": "academy:sogiita/charge_20",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.super": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.super",
+    "sounds": [
+      {
+        "name": "academy:sogiita/super",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.wall": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.wall",
+    "sounds": [
+      {
+        "name": "academy:sogiita/wall",
+        "stream": false
+      }
+    ]
+  },
+  "sogiita.five": {
+    "category": "hostile",
+    "subtitle": "subtitles.academy.sogiita.five",
+    "sounds": [
+      {
+        "name": "academy:sogiita/five",
+        "stream": false
+      }
+    ]
   }
 }

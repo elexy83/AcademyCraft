@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "CIC",
+    "MEM",
+    "FFF"
+  ],
+  "key": {
+    "C": {
+      "item": "academy:constraint_plate"
+    },
+    "I": {
+      "item": "academy:info_component"
+    },
+    "M": {
+      "item": "academy:magnetic_coil"
+    },
+    "E": {
+      "item": "academy:energy_convert_component"
+    },
+    "F": {
+      "item": "academy:machine_frame"
+    }
+  },
+  "result": {
+    "id": "academy:assembly_unit",
+    "count": 1
+  }
+}

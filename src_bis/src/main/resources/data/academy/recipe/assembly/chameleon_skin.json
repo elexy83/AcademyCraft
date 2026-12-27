@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 5,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:artificial_muscle"
+      },
+      "count": 3
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:phantom_membrane"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "academy:imag_silicon_piece"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:chameleon_skin",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:kuroyoru_umidori",
+    "academy:baba_yoshio"
+  ]
+}

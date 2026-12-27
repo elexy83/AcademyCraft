@@ -99,7 +99,7 @@ public class MindLeash extends Skill {
                 }
                 return;
             }
-            if (!(target instanceof MobEntity mob) || MentalOutHelper.isBoss(mob)) {
+            if (!(target instanceof MobEntity mob) || MentalOutHelper.isImmune(mob)) {
                 MentalOutHelper.fail(player, "mind_leash.invalid");
                 return;
             }
@@ -111,7 +111,7 @@ public class MindLeash extends Skill {
                     MindControl.release(mob);
                     MentalOutHelper.info(player, "mind_leash.released", mob.getDisplayName());
                     MentalOutHelper.beep(player, 0.8f);
-                    MOEffects.puff(mob, MOEffects.GREY);
+                    MOEffects.release(mob);
                     MentalOutHelper.play(mob, MOSounds.RELEASE, 0.8f, 1.0f);
                 } else {
                     MentalOutHelper.fail(player, "mind_leash.is_guard");
@@ -135,7 +135,7 @@ public class MindLeash extends Skill {
             ctx.addSkillExp(0.006f);
 
             MentalOutHelper.beep(player, 1.4f);
-            MOEffects.hit(mob, MOEffects.GOLD);
+            MOEffects.signal(mob, MOEffects.WHITE);
             MentalOutHelper.play(mob, MOSounds.KIRA, 0.8f, 1.1f);
             MentalOutHelper.info(player, "mind_leash.following", mob.getDisplayName());
         }

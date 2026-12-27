@@ -11,7 +11,8 @@ import net.minecraft.entity.player.PlayerEntity;
 
 /**
  * Common Enemy (Mental Out, level 3): after the incantation, the entity aimed when the key is released becomes the
- * common enemy: every mob able to attack in the zone around the caster targets it.
+ * common enemy: every mob able to attack in the zone around the caster targets it, whatever its side (the suits of
+ * its squad, the dogs of its pack). A boss can be designated: it isn't controlled, the others target it.
  */
 public class CommonEnemy extends Skill {
 
@@ -42,23 +43,28 @@ public class CommonEnemy extends Skill {
         @Override
         protected boolean perform() {
             LivingEntity enemy = MentalOutHelper.aimedLiving(player, AIM_RANGE);
-            if (enemy == null || MentalOutHelper.isBoss(enemy) ||
-                    (enemy instanceof PlayerEntity p && !MentalOutHelper.canAffectPlayer(p))) {
+            // a boss or a robot can be the common enemy (the others target it; it isn't controlled itself)
+            if (enemy == null || (enemy instanceof PlayerEntity p && !MentalOutHelper.canAffectPlayer(p))) {
                 MentalOutHelper.fail(player, "common_enemy.no_target");
                 return false;
             }
             if (!consume(lerp(80, 50), cpCost())) {
                 return false;
             }
+            // an Electromaster's electromagnetic barrier (of her level or higher) stops it
+            if (MentalOutHelper.blockedByBarrier(player, enemy)) {
+                ctx.setCooldown((int) lerp(300, 150));
+                return true;
+            }
             double radius = lerp(12, 32);
-            int count = MindControl.commonEnemy(player, enemy, radius, (int) lerp(300, 1200));
+            int duration = (int) lerp(300, 1200);
+            int count = MindControl.commonEnemy(player, enemy, radius, duration);
             ctx.setCooldown((int) lerp(300, 150));
             ctx.addSkillExp(0.004f + Math.min(0.006f, count * 0.0005f));
 
             MentalOutHelper.beep(player, 0.7f);
             MentalOutHelper.play(player, MOSounds.EXTERIOR, 0.8f, 1.3f);
-            MOEffects.field(player, (float) radius, MOEffects.GOLD);
-            MOEffects.hit(enemy, MOEffects.RED);
+            MOEffects.signalSound(enemy, MOEffects.RED); // the stars light in the minds turned (MindControl)
             MentalOutHelper.info(player, "common_enemy.done", enemy.getDisplayName(), count);
             return true;
         }

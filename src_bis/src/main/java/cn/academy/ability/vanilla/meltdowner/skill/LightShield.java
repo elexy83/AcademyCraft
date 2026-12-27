@@ -57,9 +57,15 @@ public class LightShield extends Skill
 
     @SubscribeEvent
     public void onPlayerAttacked(LivingHurtEvent event) {
-        if(event.getEntityLiving() instanceof PlayerEntity)
+        // Port addition: Dark Matter's Unknown Matter goes through the shield
+        if (cn.academy.ability.vanilla.darkmatter.DarkMatterHelper.pierces(event.getSource())) {
+            return;
+        }
+        if(event.getEntityLiving() instanceof PlayerEntity hurt)
         {
-            Optional<LSContext> context = ContextManager.instance.find(LSContext.class);
+            // Port fix: the original took the first shield found, any player's: in multiplayer, the shield of one
+            // player protected all the others
+            Optional<LSContext> context = ContextManager.instance.find(LSContext.class, hurt);
             if(context.isPresent())
             {
                 event.setAmount(context.get().handleAttacked(event.getSource(), event.getAmount()));

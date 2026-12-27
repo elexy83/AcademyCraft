@@ -33,6 +33,18 @@
         "academy:meta": 5
       },
       "model": "academy:item/factor_hydrohand"
+    },
+    {
+      "predicate": {
+        "academy:meta": 6
+      },
+      "model": "academy:item/factor_darkmatter"
+    },
+    {
+      "predicate": {
+        "academy:meta": 7
+      },
+      "model": "academy:item/factor_liquidshadow"
     }
   ]
 }

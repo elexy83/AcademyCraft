@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "academy:quick_iris",
     "academy:ac_skill_bypass_armor"
   ]
 }

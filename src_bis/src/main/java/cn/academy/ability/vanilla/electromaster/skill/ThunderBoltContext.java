@@ -1,6 +1,7 @@
 package cn.academy.ability.vanilla.electromaster.skill;
 
 import cn.academy.ability.context.Context;
+import cn.academy.ability.vanilla.vecmanip.skill.VecReflection;
 import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
 import cn.lambdalib2.util.EntitySelectors;
 import cn.lambdalib2.util.RandUtils;
@@ -59,7 +60,8 @@ public class ThunderBoltContext extends Context<ThunderBolt> {
             if(ad.target != null) {
                 effective = true;
                 EMDamageHelper.attack(ctx, ad.target, damage);
-                if(exp > 0.2 && RandUtils.ranged(0, 1) < 0.8 && ad.target instanceof LivingEntity) {
+                if(exp > 0.2 && RandUtils.ranged(0, 1) < 0.8 && ad.target instanceof LivingEntity &&
+                        !VecReflection.reflects(ad.target)) { // port fix: not through a Vector Reflection
                     ((LivingEntity) ad.target).addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 40, 3));
                 }
             }
@@ -69,7 +71,8 @@ public class ThunderBoltContext extends Context<ThunderBolt> {
                 EMDamageHelper.attack(ctx, e, aoeDamage);
 
                 // (the slowness goes to the main target, like in the original)
-                if (exp > 0.2 && RandUtils.ranged(0, 1) < 0.8 && ad.target instanceof LivingEntity) {
+                if (exp > 0.2 && RandUtils.ranged(0, 1) < 0.8 && ad.target instanceof LivingEntity &&
+                        !VecReflection.reflects(ad.target)) {
                     ((LivingEntity) ad.target).addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 20, 3));
                 }
             }

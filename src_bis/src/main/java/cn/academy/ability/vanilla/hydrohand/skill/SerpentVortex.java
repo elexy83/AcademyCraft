@@ -88,7 +88,7 @@ public class SerpentVortex extends Skill {
                 lastHit.put(e.getId(), ticks);
                 ctx.attack(e, damage);
                 HydroHelper.knockback(e, player.getX(), player.getZ(), 0.5, 0.2);
-                HydroEffects.splash(e, e.getPos().add(0, e.getHeight() * 0.5, 0), 0.6f);
+                HydroEffects.vortexHit(player, e.getPos().add(0, e.getHeight() * 0.5, 0));
                 ctx.addSkillExp(0.002f);
             }
         }

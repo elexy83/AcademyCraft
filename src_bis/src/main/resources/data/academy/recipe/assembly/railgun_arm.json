@@ -1,0 +1,56 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 8,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:shadow_metal"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:magnetic_coil"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:energy_convert_component"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 6
+    }
+  ],
+  "result": {
+    "id": "academy:railgun_arm",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:type_mantis",
+    "academy:baba_yoshio"
+  ]
+}

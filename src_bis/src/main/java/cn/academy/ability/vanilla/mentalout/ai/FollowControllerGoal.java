@@ -57,7 +57,7 @@ public class FollowControllerGoal extends Goal {
     private void updateMark() {
         if (++markTimer >= 40) {
             markTimer = 0;
-            MOEffects.mark(mob);
+            MOEffects.back(mob); // its star comes back a second (6B)
         }
     }
 

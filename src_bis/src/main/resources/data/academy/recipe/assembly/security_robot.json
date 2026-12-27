@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "robots",
+  "order": 1,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 4
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:suit_actuator"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:magnetic_coil"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 8
+    }
+  ],
+  "result": {
+    "id": "academy:security_robot",
+    "count": 1
+  },
+  "energy": 10000,
+  "time": 200,
+  "plan": [
+    "academy:hsps15",
+    "academy:great_dane"
+  ]
+}

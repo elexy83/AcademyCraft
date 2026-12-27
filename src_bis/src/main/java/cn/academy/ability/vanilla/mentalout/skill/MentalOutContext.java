@@ -3,6 +3,7 @@ package cn.academy.ability.vanilla.mentalout.skill;
 import cn.academy.ability.Skill;
 import cn.academy.ability.context.Context;
 import cn.academy.ability.vanilla.mentalout.MentalOutHelper;
+import cn.academy.cyborg.CyborgEffects;
 import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
 import cn.lambdalib2.util.MathUtils;
 import cn.lambdalib2.util.Side;
@@ -47,7 +48,13 @@ public abstract class MentalOutContext<S extends Skill> extends Context<S> {
 
     /** Consumes the CP and overload (scaled by the skill config); false if the player can't afford them. */
     protected boolean consume(float overload, float cp) {
-        return ctx.consume(overload, cp);
+        if (!ctx.consume(overload, cp)) {
+            return false;
+        }
+        if (!isRemote() && !MentalOutHelper.remoteInHand(player)) {
+            CyborgEffects.strain(player); // cast with a Quick Iris
+        }
+        return true;
     }
 
 }

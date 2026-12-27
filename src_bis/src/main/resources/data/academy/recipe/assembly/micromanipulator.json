@@ -1,0 +1,45 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 7,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:needle"
+      },
+      "count": 6
+    },
+    {
+      "ingredient": {
+        "item": "academy:reinforced_iron_plate"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:micromanipulator",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:hsps15",
+    "academy:type_mantis"
+  ]
+}

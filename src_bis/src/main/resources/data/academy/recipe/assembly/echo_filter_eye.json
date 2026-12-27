@@ -1,0 +1,37 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 1,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:silicorundum_processor"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:echo_shard"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:spyglass"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:echo_filter_eye",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:rogue_esper"
+  ]
+}

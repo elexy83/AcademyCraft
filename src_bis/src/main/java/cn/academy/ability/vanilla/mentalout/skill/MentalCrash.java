@@ -35,7 +35,7 @@ public class MentalCrash extends Skill {
         @Override
         protected void perform() {
             LivingEntity target = MentalOutHelper.aimedLiving(player, lerp(10, 20));
-            if (target == null || MentalOutHelper.isBoss(target) ||
+            if (target == null || MentalOutHelper.isImmune(target) ||
                     !(target instanceof MobEntity || target instanceof PlayerEntity)) {
                 MentalOutHelper.fail(player, "no_target");
                 return;
@@ -45,6 +45,11 @@ public class MentalCrash extends Skill {
                 return;
             }
             if (!consume(lerp(50, 35), lerp(260, 180))) {
+                return;
+            }
+            // an Electromaster's electromagnetic barrier (of her level or higher) stops it
+            if (MentalOutHelper.blockedByBarrier(player, target)) {
+                ctx.setCooldown((int) lerp(200, 80));
                 return;
             }
             int duration = (int) lerp(40, MentalOutHelper.MAX_DURATION);
@@ -58,10 +63,7 @@ public class MentalCrash extends Skill {
 
             MentalOutHelper.beep(player, 0.6f);
             MentalOutHelper.play(target, MOSounds.CRASH, 0.9f, 1.0f);
-            MOEffects.hit(target, MOEffects.GOLD);
-            if (target instanceof PlayerEntity) {
-                MOEffects.halo(target, duration); // frozen mobs get theirs from MindControl
-            }
+            MOEffects.signal(target, MOEffects.WHITE); // then back every 4 s while frozen (MindControl)
         }
     }
 

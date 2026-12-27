@@ -225,6 +225,14 @@ public abstract class DataPart<T extends Entity> {
         }
     }
 
+    /**
+     * (Not in the original) whether the server takes the data a client sends with {@link #sync()}: nothing tells who sent it. The
+     * parts of the port's own content that only the server changes refuse it, so that nobody gives himself what they hold.
+     */
+    protected boolean acceptsClientSync() {
+        return true;
+    }
+
     @Listener(channel = "itn_query_init", side = {Side.SERVER})
     private void onQuerySync(ServerPlayerEntity client) {
         NetworkMessage.sendTo(client, this, "itn_sync", __genSyncBuffer());
@@ -232,6 +240,9 @@ public abstract class DataPart<T extends Entity> {
 
     @Listener(channel = "itn_sync", side = {Side.CLIENT, Side.SERVER})
     private void onSync(ByteBuf buf) {
+        if (!isClient() && !acceptsClientSync()) {   // (not in the original, see below)
+            return;
+        }
         NetworkS11n.deserializeRecursivelyInto(buf, this, getClass());
         onSynchronized();
     }

@@ -36,7 +36,7 @@ public class MindScramble extends Skill {
         @Override
         protected void perform() {
             LivingEntity target = MentalOutHelper.aimedLiving(player, lerp(10, 18));
-            if (!(target instanceof MobEntity mob) || MentalOutHelper.isBoss(mob) || !MentalOutHelper.isAggressive(mob)) {
+            if (!(target instanceof MobEntity mob) || MentalOutHelper.isImmune(mob) || !MentalOutHelper.isAggressive(mob)) {
                 MentalOutHelper.fail(player, "mind_scramble.invalid");
                 return;
             }
@@ -58,7 +58,7 @@ public class MindScramble extends Skill {
             ctx.addSkillExp(0.006f);
 
             MentalOutHelper.beep(player, 1.0f);
-            MOEffects.hit(mob, MOEffects.RED);
+            MOEffects.signal(mob, MOEffects.RED);
             MentalOutHelper.info(player, "mind_scramble.done", mob.getDisplayName(), victim.getDisplayName());
         }
     }

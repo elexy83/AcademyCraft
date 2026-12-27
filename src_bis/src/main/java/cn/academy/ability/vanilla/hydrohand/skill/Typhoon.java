@@ -54,8 +54,12 @@ public class Typhoon extends Skill {
             }
             HydroData data = data();
             data.lose(3, false, data.generation());
-            player.getWorld().spawnEntity(new EntityTyphoon(player.getWorld(), player, at, lerp(3, 7), lerp(2, 5)));
-            HydroEffects.toPoint(player, at.add(0, 1, 0), 3, 10);
+            // the three currents fly there and climb round the spot as the spout starts (8A): it starts when they arrive
+            double dist = player.getPos().distanceTo(at);
+            int delay = (int) Math.round(20 * (Math.max(0.5, Math.min(2.0, dist / 14)) + 0.3));
+            float radius = lerp(3, 7);
+            player.getWorld().spawnEntity(new EntityTyphoon(player.getWorld(), player, at, radius, lerp(2, 5), delay));
+            HydroEffects.typhoon(player, at, 3, delay, radius);
             HydroHelper.play(player, HydroSounds.SWISH, 1.0f, 0.7f);
             HydroHelper.play(player, at, HydroSounds.WHIRL_FAR, 2.0f, 0.8f);
             ctx.setCooldown((int) lerp(800, 400));

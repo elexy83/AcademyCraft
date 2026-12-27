@@ -33,8 +33,11 @@ public abstract class LegacyEntityRender<T extends Entity> extends EntityRendere
     /** The 1.12 RenderManager (view angles and render position of the frame), shared by all renderers. */
     protected static final RenderManagerCompat renderManager = RenderManagerCompat.instance;
 
+    /** A pass 1 render, with the squared distance of what it draws to the camera. */
+    private record Pass1(double distSq, Runnable render) {}
+
     /** Pass 1 renders of the current frame. */
-    private static final List<Runnable> pass1Queue = new ArrayList<>();
+    private static final List<Pass1> pass1Queue = new ArrayList<>();
 
     /** Packed light of the current render call (for renderers that want world lighting). */
     protected int currentLight;
@@ -76,7 +79,8 @@ public abstract class LegacyEntityRender<T extends Entity> extends EntityRendere
             MatrixStack deferred = new MatrixStack();
             deferred.peek().getPositionMatrix().set(matrices.peek().getPositionMatrix());
             deferred.peek().getNormalMatrix().set(matrices.peek().getNormalMatrix());
-            pass1Queue.add(() -> renderInPass(entity, deferred, vertexConsumers, light, x, y, z, yaw, tickDelta, 1));
+            pass1Queue.add(new Pass1(x * x + y * y + z * z,
+                    () -> renderInPass(entity, deferred, vertexConsumers, light, x, y, z, yaw, tickDelta, 1)));
         }
         if (pass0) {
             renderInPass(entity, matrices, vertexConsumers, light, x, y, z, yaw, tickDelta, 0);
@@ -103,7 +107,12 @@ public abstract class LegacyEntityRender<T extends Entity> extends EntityRendere
 
     /** Defers a pass 1 render (entity or tile entity) until the translucent terrain has been drawn. */
     public static void enqueuePass1(Runnable render) {
-        pass1Queue.add(render);
+        enqueuePass1(render, 0);
+    }
+
+    /** Same, with the squared distance of what it draws to the camera (the far ones are drawn first). */
+    public static void enqueuePass1(Runnable render, double distSq) {
+        pass1Queue.add(new Pass1(distSq, render));
     }
 
     /** Forgets the pass 1 renders of a frame that didn't reach the translucent terrain. */
@@ -116,10 +125,13 @@ public abstract class LegacyEntityRender<T extends Entity> extends EntityRendere
         if (pass1Queue.isEmpty()) {
             return;
         }
-        List<Runnable> renders = new ArrayList<>(pass1Queue);
+        // Port addition: sorted from far to near. These renders blend without writing the depth, so a translucent
+        // thing drawn later would cover a nearer one (e.g. the glass of a machine over the wings in front of it).
+        List<Pass1> renders = new ArrayList<>(pass1Queue);
         pass1Queue.clear();
-        for (Runnable r : renders) {
-            r.run();
+        renders.sort((a, b) -> Double.compare(b.distSq(), a.distSq()));
+        for (Pass1 r : renders) {
+            r.render().run();
         }
         // Vanilla models drawn by pass 1 renderers
         if (context.consumers() instanceof VertexConsumerProvider.Immediate immediate) {

@@ -120,6 +120,22 @@ public enum ContextManager {
     }
 
     /**
+     * Port addition: finds the alive context of given type of that player. find(type) returns the context of any
+     * player, which is wrong on a server with several players (the server has all their contexts, a client those of
+     * the players around it).
+     */
+    public <T> Optional<T> find(Class<T> type, PlayerEntity player) {
+        Stream<Context> stream;
+        if (SideUtils.isClient()) {
+            stream = Stream.concat(LocalManager.instance.alive.stream().map(d -> d.ctx),
+                    ClientManager.instance.alive.stream().map(d -> d.ctx));
+        } else {
+            stream = ServerManager.instance.alive.stream().map(d -> d.ctx);
+        }
+        return findIn(stream.filter(c -> c.player == player), type);
+    }
+
+    /**
      * Finds a context that is created locally (by the client player) of given type. (client only)
      */
     public <T> Optional<T> findLocal(Class<T> type) {

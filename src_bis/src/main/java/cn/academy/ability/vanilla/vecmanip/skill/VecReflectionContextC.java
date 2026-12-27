@@ -59,6 +59,9 @@ public class VecReflectionContextC extends ClientContext {
     @Listener(channel=MSG_REFLECT_ENTITY, side={Side.CLIENT})
     private void c_reflectEntity(Entity ent) {
         VecReflectionContext.reflect(ent, player);
+        if (ent instanceof IVecReflectable r) { // port addition
+            r.onVecReflected(player);
+        }
         reflectEffect(entityHeadPos(ent));
     }
 

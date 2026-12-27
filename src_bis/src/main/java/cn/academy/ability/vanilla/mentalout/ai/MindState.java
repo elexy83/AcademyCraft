@@ -29,8 +29,11 @@ public final class MindState {
 
     // Mental Crash / Exterior
     long frozenUntil;
-    /** When the freeze halo must be sent again (not saved: sent again once loaded). */
-    long nextHalo;
+    /**
+     * While the mob is frozen or has a forced target, when its star must come back (MOEffects.back) and its freeze be
+     * told again to the players around (not saved: sent again once loaded).
+     */
+    long nextBack;
 
     // Mind Leash / Queen's Guard (saved)
     UUID owner;

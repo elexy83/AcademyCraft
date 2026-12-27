@@ -5,6 +5,7 @@ import cn.academy.ability.Skill;
 import cn.academy.ability.context.ClientRuntime;
 import cn.academy.ability.ctrl.KeyDelegates;
 import cn.academy.ability.vanilla.hydrohand.HydroData;
+import cn.academy.ability.vanilla.hydrohand.HydroEffects;
 import cn.academy.ability.vanilla.hydrohand.HydroHelper;
 import cn.academy.ability.vanilla.hydrohand.HydroSounds;
 import cn.lambdalib2.s11n.network.NetworkMessage.Listener;
@@ -14,6 +15,7 @@ import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 
 /**
  * Aqua Armor (Hydro Hand, level 3): a serpent becomes a shell of water around the player, +1 to +10 armor points
@@ -36,7 +38,7 @@ public class AquaArmor extends Skill {
 
     public static class Ctx extends HydroContext<AquaArmor> {
 
-        private int ticks;
+        private int ticks, lastHurt;
 
         public Ctx(PlayerEntity player) {
             super(player, INSTANCE);
@@ -78,6 +80,17 @@ public class AquaArmor extends Skill {
             if (++ticks % 20 == 0) {
                 ctx.addSkillExp(0.0004f);
             }
+            // a blow that came from somewhere: the coil turns it away (E06 10m02s)
+            if (player.hurtTime > lastHurt && player.getRecentDamageSource() != null) {
+                Vec3d from = player.getRecentDamageSource().getPosition();
+                if (from != null) {
+                    Vec3d came = player.getPos().add(0, 1.3, 0).subtract(from);
+                    if (came.lengthSquared() > 1e-4) {
+                        HydroEffects.parry(player, came.normalize());
+                    }
+                }
+            }
+            lastHurt = player.hurtTime;
         }
 
         @Listener(channel = MSG_TERMINATED, side = Side.SERVER)

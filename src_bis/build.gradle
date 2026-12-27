@@ -107,4 +107,7 @@ jar {
     from("LICENSE") {
         rename { "${it}_${project.base.archivesName.get()}"}
     }
+    from("CREDITS.md") {
+        rename { "CREDITS_${project.base.archivesName.get()}.md" }
+    }
 }

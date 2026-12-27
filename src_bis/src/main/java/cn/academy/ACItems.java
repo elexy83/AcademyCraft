@@ -66,6 +66,11 @@ public class ACItems {
         }
     }
 
+    /** An item added by the content of the port that is not part of the original mod (translation key ac_<id>). */
+    public static void registerExtra(String id, Item item) {
+        item(id, "ac_" + id, item, true);
+    }
+
     /** RegistryCallback of the original. Must be called after ACBlocks.register(). */
     static void register() {
         ItemMeta.register();

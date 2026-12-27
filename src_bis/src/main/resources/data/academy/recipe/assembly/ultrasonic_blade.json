@@ -1,0 +1,43 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 10,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:mantis_blade"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:servomotor"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:resonance_component"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 4
+    }
+  ],
+  "result": {
+    "id": "academy:ultrasonic_blade",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:type_mantis"
+  ]
+}

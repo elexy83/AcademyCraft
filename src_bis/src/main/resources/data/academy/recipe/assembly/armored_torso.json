@@ -1,0 +1,49 @@
+{
+  "type": "academy:assembly",
+  "category": "cyborg",
+  "order": 4,
+  "ingredients": [
+    {
+      "ingredient": {
+        "item": "academy:shadow_metal"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:suit_actuator"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:artificial_muscle"
+      },
+      "count": 2
+    },
+    {
+      "ingredient": {
+        "item": "academy:neural_interface"
+      }
+    },
+    {
+      "ingredient": {
+        "item": "academy:constraint_plate"
+      },
+      "count": 10
+    },
+    {
+      "ingredient": {
+        "item": "minecraft:iron_chestplate"
+      }
+    }
+  ],
+  "result": {
+    "id": "academy:armored_torso",
+    "count": 1
+  },
+  "energy": 8000,
+  "time": 160,
+  "plan": [
+    "academy:hsps15"
+  ]
+}

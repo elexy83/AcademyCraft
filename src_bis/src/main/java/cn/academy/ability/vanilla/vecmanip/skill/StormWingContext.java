@@ -275,6 +275,10 @@ public class StormWingContext extends Context<StormWing> {
 
         if (ctx.getSkillExp() == 1.0f) {
             for (Entity ent : WorldUtils.getEntities(player, 6, EntitySelectors.everything())) {
+                // Port fix: another player's Vector Reflection isn't blown away (the user himself still is, kept)
+                if (ent != player && VecReflection.reflects(ent)) {
+                    continue;
+                }
                 double modifier = ranged(0.9, 1.2);
 
                 Vec3d delta = subtract(entityHeadPos(ent), player.getPos()).multiply(modifier);

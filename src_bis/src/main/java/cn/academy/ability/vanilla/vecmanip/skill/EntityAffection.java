@@ -6,6 +6,9 @@ import com.typesafe.config.Config;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.MarkerEntity;
+import net.minecraft.entity.decoration.DisplayEntity;
+import net.minecraft.entity.decoration.InteractionEntity;
 import net.minecraft.entity.mob.HostileEntity;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
@@ -34,6 +37,12 @@ public final class EntityAffection {
     public record Excluded() implements AffectInfo {}
 
     public record Affected(float difficulty) implements AffectInfo {}
+
+    /**
+     * Port addition: an entity of the added content that VecManip doesn't move (Vector Reflection, Vector Deviation):
+     * what isn't a projectile (a typhoon, a wall of flames) and Dark Matter's sphere (matter it can't compute).
+     */
+    public interface Unaffected {}
 
     private record Difficulty(EntityType<?> type, float difficulty) {}
 
@@ -106,6 +115,12 @@ public final class EntityAffection {
 
     public static AffectInfo getAffectInfo(Entity entity) {
         load();
+        // Port addition: the entities above, and the technical entities of 1.21 (displays, interactions, markers),
+        // which never move and would each cost the CP of a deflection (a marker is not even known to the clients)
+        if (entity instanceof Unaffected || entity instanceof DisplayEntity || entity instanceof InteractionEntity ||
+                entity instanceof MarkerEntity) {
+            return new Excluded();
+        }
         for (Predicate<Entity> e : excluded) {
             if (e.test(entity)) {
                 return new Excluded();

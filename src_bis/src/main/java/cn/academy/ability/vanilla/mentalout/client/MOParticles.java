@@ -14,14 +14,15 @@ public final class MOParticles {
 
     private MOParticles() {}
 
-    private static ParticleFactory glowFactory, starFactory;
+    private static ParticleFactory glowFactory, starFactory, heartFactory;
 
-    private static ParticleFactory factory(boolean star) {
+    private static ParticleFactory factory(int kind) {
         if (glowFactory == null) {
             glowFactory = new ParticleFactory(template("effects/mo_particle"));
             starFactory = new ParticleFactory(template("effects/mo_star"));
+            heartFactory = new ParticleFactory(template("effects/mo_heart"));
         }
-        return star ? starFactory : glowFactory;
+        return kind == 1 ? starFactory : kind == 2 ? heartFactory : glowFactory;
     }
 
     private static Particle template(String texture) {
@@ -36,17 +37,23 @@ public final class MOParticles {
 
     public static void glow(World world, double x, double y, double z, double vx, double vy, double vz,
                             int argb, float size, int life) {
-        spawn(false, world, x, y, z, vx, vy, vz, argb, size, life);
+        spawn(0, world, x, y, z, vx, vy, vz, argb, size, life);
     }
 
     public static void star(World world, double x, double y, double z, double vx, double vy, double vz,
                             int argb, float size, int life) {
-        spawn(true, world, x, y, z, vx, vy, vz, argb, size, life);
+        spawn(1, world, x, y, z, vx, vy, vz, argb, size, life);
     }
 
-    private static void spawn(boolean star, World world, double x, double y, double z, double vx, double vy, double vz,
+    /** A heart (Affection Implant). */
+    public static void heart(World world, double x, double y, double z, double vx, double vy, double vz,
+                             int argb, float size, int life) {
+        spawn(2, world, x, y, z, vx, vy, vz, argb, size, life);
+    }
+
+    private static void spawn(int kind, World world, double x, double y, double z, double vx, double vy, double vz,
                               int argb, float size, int life) {
-        Particle p = factory(star).next(world, new Vec3d(x, y, z), new Vec3d(vx, vy, vz));
+        Particle p = factory(kind).next(world, new Vec3d(x, y, z), new Vec3d(vx, vy, vz));
         p.color.set((argb >> 16) & 255, (argb >> 8) & 255, argb & 255, (argb >>> 24) & 255);
         p.size = size;
         p.fadeAfter(life, Math.max(4, life / 2));

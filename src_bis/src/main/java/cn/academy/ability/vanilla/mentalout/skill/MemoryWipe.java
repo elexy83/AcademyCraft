@@ -37,7 +37,7 @@ public class MemoryWipe extends Skill {
         @Override
         protected void perform() {
             LivingEntity target = MentalOutHelper.aimedLiving(player, lerp(10, 20));
-            if (!(target instanceof MobEntity mob) || MentalOutHelper.isBoss(mob)) {
+            if (!(target instanceof MobEntity mob) || MentalOutHelper.isImmune(mob)) {
                 MentalOutHelper.fail(player, "no_target");
                 return;
             }
@@ -51,7 +51,7 @@ public class MemoryWipe extends Skill {
             ctx.addSkillExp(aggressive ? 0.005f : 0.001f);
 
             MentalOutHelper.beep(player, 1.2f);
-            MOEffects.hit(mob, MOEffects.GOLD);
+            MOEffects.signal(mob, MOEffects.WHITE);
         }
     }
 

@@ -54,7 +54,9 @@ public class Flashing extends Skill {
         rt.addKey(keyID, new KeyDelegate() {
             @Override
             public void onKeyDown() {
-                Optional<MainContext> opt = ContextManager.instance.find(MainContext.class);
+                // Port fix: find() also returns the Flashing of another player around (in multiplayer, the key then
+                // tried to end his and failed); only the local player's is toggled
+                Optional<MainContext> opt = ContextManager.instance.findLocal(MainContext.class);
                 if (!opt.isPresent()) {
                     ContextManager.instance.activate(new MainContext(getPlayer()));
                 } else {

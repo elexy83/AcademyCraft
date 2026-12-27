@@ -54,7 +54,7 @@ public class HydroDrill extends Skill {
 
         private BlockPos mining;
         private float hardness, hardnessLeft;
-        private int ticks;
+        private int ticks, warm = -1;
 
         public Ctx(PlayerEntity player) {
             super(player, INSTANCE);
@@ -83,6 +83,15 @@ public class HydroDrill extends Skill {
             }
             World world = player.getWorld();
             RayTraceResult result = Raytrace.traceLiving(player, range(exp()), EntitySelectors.nothing());
+            if (warm < 0) {
+                // the current flies there first (9A, 7 blocks a second): it bites when it arrives
+                double d = result != null && result.typeOfHit == RayTraceResult.Type.BLOCK ?
+                        player.getEyePos().distanceTo(result.hitVec) : range(exp());
+                warm = (int) Math.round(20 * (0.25 + d / 7));
+            }
+            if (ticks <= warm) {
+                return;
+            }
             if (result == null || result.typeOfHit != RayTraceResult.Type.BLOCK) {
                 stopMining();
                 return;
@@ -120,7 +129,8 @@ public class HydroDrill extends Skill {
                 }
             }
             world.setBlockState(pos, Blocks.AIR.getDefaultState());
-            HydroEffects.splash(player, Vec3d.ofCenter(pos), 0.8f);
+            Vec3d c = Vec3d.ofCenter(pos), axis = c.subtract(player.getEyePos());
+            HydroEffects.burst(player, c, axis.lengthSquared() > 1e-6 ? axis.normalize() : new Vec3d(0, -1, 0), 0.5f, 5, 10, 0.4f);
         }
 
         private void stopMining() {

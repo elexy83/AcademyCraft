@@ -1,6 +1,7 @@
 {
-  "parent": "item/handheld",
+  "parent": "builtin/entity",
+  "gui_light": "front",
   "textures": {
-    "layer0": "academy:items/remote_control"
+    "particle": "academy:items/remote_control"
   }
 }

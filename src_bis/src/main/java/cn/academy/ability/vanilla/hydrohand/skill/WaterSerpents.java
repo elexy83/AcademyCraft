@@ -52,16 +52,15 @@ public class WaterSerpents extends Skill {
                     return false;
                 }
                 exchange(water, Items.BUCKET);
-                data.summon(max);
-                HydroEffects.summon(player);
+                data.summon(max);   // the currents come out of the bucket by themselves (Currents)
                 HydroHelper.play(player, HydroSounds.SUMMON, 1.0f, 1.0f);
                 HydroHelper.play(player, HydroSounds.SPLASH, 0.5f, 1.4f);
                 HydroHelper.info(player, "summoned", max);
                 ctx.addSkillExp(0.008f);
             } else if (empty != null) {
                 exchange(empty, Items.WATER_BUCKET);
+                HydroEffects.dismiss(player);   // before the data: the currents dive back into the bucket
                 data.clear();
-                HydroEffects.dismiss(player);
                 HydroHelper.play(player, HydroSounds.DISMISS, 1.0f, 1.0f);
                 HydroHelper.info(player, "dismissed");
                 ctx.setCooldown(10);
@@ -76,7 +75,6 @@ public class WaterSerpents extends Skill {
                 exchange(water, Items.BUCKET);
                 int added = max - data.total;
                 data.refill(max);
-                HydroEffects.summon(player);
                 HydroHelper.play(player, HydroSounds.SUMMON, 1.0f, 1.15f);
                 HydroHelper.info(player, "refilled", added);
                 ctx.addSkillExp(0.004f);

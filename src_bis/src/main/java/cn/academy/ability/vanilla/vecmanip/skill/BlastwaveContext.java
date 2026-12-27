@@ -138,11 +138,15 @@ public class BlastwaveContext extends Context<DirectedBlastwave> implements ICon
                 3, EntitySelectors.exclude(player));
 
             for (Entity entity : entities) {
+                // Port fix: a player whose Vector Reflection is on is not thrown back (it absorbs the blast)
+                boolean reflects = VecReflection.reflects(entity);
                 ctx.attack(entity, damage);
-                knockback(entity);
+                if (!reflects) {
+                    knockback(entity);
 
-                Vec3d delta = multiply(subtract(entity.getPos(), player.getPos()).normalize(), 0.24);
-                setMotion(entity, delta);
+                    Vec3d delta = multiply(subtract(entity.getPos(), player.getPos()).normalize(), 0.24);
+                    setMotion(entity, delta);
+                }
                 effective = true;
             }
 
@@ -199,7 +203,9 @@ public class BlastwaveContext extends Context<DirectedBlastwave> implements ICon
     @Listener(channel=MSG_ATTACK_ENTITY, side={Side.CLIENT})
     void c_effect(Entity[] entities) {
         for (Entity e : entities) {
-            knockback(e);
+            if (!VecReflection.reflects(e)) {
+                knockback(e);
+            }
         }
     }
 
